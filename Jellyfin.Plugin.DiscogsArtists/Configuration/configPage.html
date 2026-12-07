@@ -3,6 +3,25 @@
 <head>
     <meta charset="utf-8">
     <title>Jellyfin Genres</title>
+    <style>
+        #providerList .listItemIcon {
+            background-color: #00a4dc;
+            color: #fff;
+            border-radius: 100em;
+            box-sizing: border-box;
+            width: 2.4em !important;
+            height: 2.4em !important;
+            padding: 0.35em;
+            margin: 0 0.35em 0 0.15em;
+            font-size: 1.15rem;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: grab;
+        }
+    </style>
 </head>
 <body>
     <div id="DiscogsArtistsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
@@ -14,7 +33,7 @@
                         <p class="fieldDescription">Check the sources to use and drag them into the order they should be tried. Discogs starts on. Uncheck any track update you want to skip. Nothing is deleted.</p>
                         <div id="providerList" class="paperList" style="margin-bottom:0.5em;">
                             <div class="listItem" data-provider="discogs" draggable="true">
-                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true" style="cursor:grab;">drag_indicator</span>
+                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true">drag_indicator</span>
                                 <div class="checkboxContainer" style="flex-grow:1;margin:0;">
                                     <label>
                                         <input type="checkbox" is="emby-checkbox" class="providerEnable" checked />
@@ -23,7 +42,7 @@
                                 </div>
                             </div>
                             <div class="listItem" data-provider="musicbrainz" draggable="true">
-                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true" style="cursor:grab;">drag_indicator</span>
+                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true">drag_indicator</span>
                                 <div class="checkboxContainer" style="flex-grow:1;margin:0;">
                                     <label>
                                         <input type="checkbox" is="emby-checkbox" class="providerEnable" />
@@ -32,7 +51,7 @@
                                 </div>
                             </div>
                             <div class="listItem" data-provider="lastfm" draggable="true">
-                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true" style="cursor:grab;">drag_indicator</span>
+                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true">drag_indicator</span>
                                 <div class="checkboxContainer" style="flex-grow:1;margin:0;">
                                     <label>
                                         <input type="checkbox" is="emby-checkbox" class="providerEnable" />

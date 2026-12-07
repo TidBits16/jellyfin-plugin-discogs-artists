@@ -11,7 +11,7 @@ namespace Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 /// </summary>
 public sealed class MusicBrainzClient
 {
-    private const string UserAgent = "JellyfinGenres/1.0.16.0 (+https://jellyfin.org)";
+    private const string UserAgent = "JellyfinGenres/1.0.17.0 (+https://jellyfin.org)";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
