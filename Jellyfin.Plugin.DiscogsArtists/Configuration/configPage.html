@@ -8,6 +8,10 @@
     <div id="DiscogsArtistsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
         <div data-role="content">
             <div class="content-primary">
+                <p id="discogsStatus" aria-live="polite" style="margin:0;"></p>
+                <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0 0 1.2em;">
+                    <div id="discogsProgressBar" style="height:100%;width:0;background:#00a4dc;"></div>
+                </div>
                 <form id="DiscogsArtistsConfigForm">
                     <div class="verticalSection">
                         <h2 class="sectionTitle">Discogs</h2>
@@ -36,10 +40,6 @@
                 </form>
 
                 <div class="verticalSection">
-                    <p id="discogsStatus" aria-live="polite" style="margin:0;"></p>
-                    <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0 0 0.8em;">
-                        <div id="discogsProgressBar" style="height:100%;width:0;background:#00a4dc;"></div>
-                    </div>
                     <div id="discogsResults"></div>
                 </div>
             </div>
