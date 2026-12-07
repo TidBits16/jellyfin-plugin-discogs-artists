@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.DiscogsArtists.Discogs;
 using Jellyfin.Plugin.DiscogsArtists.Library;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
@@ -15,14 +16,17 @@ namespace Jellyfin.Plugin.DiscogsArtists.Api;
 public class DiscogsArtistsController : ControllerBase
 {
     private readonly ArtistLibraryService _library;
+    private readonly DiscogsClient _discogs;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscogsArtistsController"/> class.
     /// </summary>
     /// <param name="library">Library preview service.</param>
-    public DiscogsArtistsController(ArtistLibraryService library)
+    /// <param name="discogs">Discogs client, including the on-disk lookup cache.</param>
+    public DiscogsArtistsController(ArtistLibraryService library, DiscogsClient discogs)
     {
         _library = library;
+        _discogs = discogs;
     }
 
     /// <summary>
@@ -118,6 +122,18 @@ public class DiscogsArtistsController : ControllerBase
     {
         var row = await _library.LookupArtistAsync(request.Name ?? string.Empty, cancellationToken).ConfigureAwait(false);
         return Ok(row);
+    }
+
+    /// <summary>
+    /// Deletes saved Discogs lookups.
+    /// </summary>
+    /// <returns>Confirmation that the cache file is gone.</returns>
+    [HttpPost("Cache/Clear")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult ClearCache()
+    {
+        _discogs.ClearCache();
+        return Ok(new { cleared = true });
     }
 
     /// <summary>

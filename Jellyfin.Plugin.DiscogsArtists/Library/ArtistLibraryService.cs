@@ -692,8 +692,7 @@ public sealed class ArtistLibraryService
     {
         try
         {
-            var config = Configuration();
-            var artists = ArtistsToPreview(config).ToList();
+            var artists = ArtistsToPreview().ToList();
             lock (_sync)
             {
                 _total = artists.Count;
@@ -976,34 +975,25 @@ public sealed class ArtistLibraryService
 
     private IEnumerable<MusicAlbum> AlbumsToPreview(PluginConfiguration config)
     {
-        var max = Math.Clamp(config.MaxAlbums, 1, 500);
         var albums = _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.MusicAlbum],
             Recursive = true
         }).OfType<MusicAlbum>().OrderBy(album => album.Name, StringComparer.OrdinalIgnoreCase);
 
-        var taken = 0;
         foreach (var album in albums)
         {
-            if (taken >= max)
-            {
-                yield break;
-            }
-
             if (config.OnlyCombinedCredits && !HasCombinedCredit(album, ArtistCredits.CombinedSeparators))
             {
                 continue;
             }
 
-            taken++;
             yield return album;
         }
     }
 
-    private IEnumerable<MusicArtist> ArtistsToPreview(PluginConfiguration config)
+    private IEnumerable<MusicArtist> ArtistsToPreview()
     {
-        var max = Math.Clamp(config.MaxAlbums, 1, 500);
         return _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.MusicArtist],
@@ -1012,8 +1002,7 @@ public sealed class ArtistLibraryService
             .Where(artist => !string.IsNullOrWhiteSpace(artist.Name))
             .OrderBy(artist => artist.HasImage(ImageType.Primary))
             .ThenBy(artist => !string.IsNullOrWhiteSpace(artist.Overview))
-            .ThenBy(artist => artist.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(max);
+            .ThenBy(artist => artist.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     private static bool HasCombinedCredit(MusicAlbum album, string separators)

@@ -18,11 +18,6 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool OnlyCombinedCredits { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets how many albums one preview or apply pass will visit.
-    /// </summary>
-    public int MaxAlbums { get; set; } = 40;
-
-    /// <summary>
     /// Gets or sets how many album lookups run at once. Each worker waits on Discogs, so this is also the thread count.
     /// </summary>
     public int Workers { get; set; } = 1;

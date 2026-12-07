@@ -11,7 +11,7 @@ namespace Jellyfin.Plugin.DiscogsArtists.Discogs;
 /// </summary>
 public sealed class DiscogsClient
 {
-    private const string UserAgent = "JellyfinGenres/1.0.6.0 (+https://jellyfin.org)";
+    private const string UserAgent = "JellyfinGenres/1.0.7.0 (+https://jellyfin.org)";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -20,11 +20,8 @@ public sealed class DiscogsClient
 
     private readonly HttpClient _http;
     private readonly ILogger<DiscogsClient> _logger;
+    private readonly DiscogsDiskCache _cache;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<int, DiscogsRelease> _releases = [];
-    private readonly Dictionary<int, DiscogsArtist> _artists = [];
-    private readonly Dictionary<string, DiscogsRelease?> _queries = [];
-    private readonly Dictionary<string, DiscogsArtist?> _artistQueries = [];
     private DateTimeOffset _nextRequest = DateTimeOffset.MinValue;
 
     /// <summary>
@@ -34,6 +31,7 @@ public sealed class DiscogsClient
     public DiscogsClient(ILogger<DiscogsClient> logger)
     {
         _logger = logger;
+        _cache = new DiscogsDiskCache(logger);
         _http = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(30)
@@ -63,12 +61,9 @@ public sealed class DiscogsClient
             .ToList();
 
         var cacheKey = ArtistCredits.Fold(album) + "|" + string.Join('|', tokens.Select(ArtistCredits.Fold));
-        lock (_queries)
+        if (_cache.TryGetReleaseQuery(cacheKey, out var cached))
         {
-            if (_queries.TryGetValue(cacheKey, out var cached))
-            {
-                return cached;
-            }
+            return cached;
         }
 
         var primary = tokens.FirstOrDefault() ?? string.Empty;
@@ -120,10 +115,7 @@ public sealed class DiscogsClient
             }
         }
 
-        lock (_queries)
-        {
-            _queries[cacheKey] = best;
-        }
+        _cache.RememberReleaseQuery(cacheKey, best);
 
         if (best is null)
         {
@@ -141,12 +133,9 @@ public sealed class DiscogsClient
     /// <returns>The release, or null when Discogs has no such id.</returns>
     public async Task<DiscogsRelease?> GetReleaseAsync(int releaseId, CancellationToken cancellationToken)
     {
-        lock (_releases)
+        if (_cache.TryGetRelease(releaseId, out var cached))
         {
-            if (_releases.TryGetValue(releaseId, out var cached))
-            {
-                return cached;
-            }
+            return cached;
         }
 
         var release = await GetAsync<DiscogsRelease>(
@@ -159,10 +148,7 @@ public sealed class DiscogsClient
             return null;
         }
 
-        lock (_releases)
-        {
-            _releases[releaseId] = release;
-        }
+        _cache.RememberRelease(release);
 
         return release;
     }
@@ -176,12 +162,9 @@ public sealed class DiscogsClient
     public async Task<DiscogsArtist?> MatchArtistAsync(string name, CancellationToken cancellationToken)
     {
         var cacheKey = ArtistCredits.Fold(ArtistCredits.CleanLabel(name));
-        lock (_artistQueries)
+        if (_cache.TryGetArtistQuery(cacheKey, out var cached))
         {
-            if (_artistQueries.TryGetValue(cacheKey, out var cached))
-            {
-                return cached;
-            }
+            return cached;
         }
 
         var results = await SearchArtistsAsync(name, cancellationToken).ConfigureAwait(false);
@@ -220,10 +203,7 @@ public sealed class DiscogsClient
                 : null;
         }
 
-        lock (_artistQueries)
-        {
-            _artistQueries[cacheKey] = best;
-        }
+        _cache.RememberArtistQuery(cacheKey, best);
 
         return best;
     }
@@ -236,12 +216,9 @@ public sealed class DiscogsClient
     /// <returns>The artist, or null when Discogs has no such id.</returns>
     public async Task<DiscogsArtist?> GetArtistAsync(int artistId, CancellationToken cancellationToken)
     {
-        lock (_artists)
+        if (_cache.TryGetArtist(artistId, out var cached))
         {
-            if (_artists.TryGetValue(artistId, out var cached))
-            {
-                return cached;
-            }
+            return cached;
         }
 
         var artist = await GetAsync<DiscogsArtist>(
@@ -253,12 +230,18 @@ public sealed class DiscogsClient
             return null;
         }
 
-        lock (_artists)
-        {
-            _artists[artistId] = artist;
-        }
+        _cache.RememberArtist(artist);
 
         return artist;
+    }
+
+    /// <summary>
+    /// Deletes saved Discogs lookups.
+    /// </summary>
+    public void ClearCache()
+    {
+        _cache.Clear();
+        _logger.LogInformation("Removed the local Discogs cache.");
     }
 
     /// <summary>
