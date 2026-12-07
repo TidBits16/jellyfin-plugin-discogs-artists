@@ -16,7 +16,7 @@
                     <div class="verticalSection">
                         <h2 class="sectionTitle">Providers</h2>
                         <p class="fieldDescription">Check the sources to use and drag them into the order they should be tried. Discogs starts on. Uncheck any track update you want to skip. Nothing is deleted.</p>
-                        <div id="providerList"></div>
+                        <div id="providerList" class="paperList"></div>
                         <div id="providerSettings">
                             <div data-provider-settings="discogs" style="display:none;">
                                 <hr style="margin:1.2em 0;border:0;border-top:1px solid rgba(127,127,127,0.45);" />
@@ -49,9 +49,14 @@
                             </button>
                             <div class="fieldDescription">Stores already completed albums so each sequential run only updates new tracks. Removing will re-fetch track info for all tracks (takes a long time to complete!).</div>
                         </details>
-                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
-                            <span>Save</span>
-                        </button>
+                        <div style="display:flex;gap:0.75em;">
+                            <button is="emby-button" type="button" id="runNow" class="raised emby-button" style="flex:1;">
+                                <span>Run now</span>
+                            </button>
+                            <button is="emby-button" type="submit" class="raised button-submit emby-button" style="flex:1;">
+                                <span>Save</span>
+                            </button>
+                        </div>
                     </div>
                 </form>
 
@@ -151,35 +156,38 @@
                     state.order.forEach(function (id) {
                         var meta = providers.find(function (provider) { return provider.id === id; });
                         var row = document.createElement('div');
+                        row.className = 'listItem';
                         row.draggable = true;
                         row.dataset.provider = id;
-                        row.style.display = 'flex';
-                        row.style.alignItems = 'center';
-                        row.style.gap = '0.75em';
-                        row.style.padding = '0.7em 0.8em';
-                        row.style.margin = '0 0 0.45em';
-                        row.style.border = '1px solid rgba(127,127,127,0.45)';
-                        row.style.borderRadius = '4px';
-                        row.style.cursor = 'grab';
 
                         var handle = document.createElement('span');
-                        handle.textContent = '⋮⋮';
+                        handle.className = 'material-icons listItemIcon dragHandle';
+                        handle.textContent = 'drag_indicator';
                         handle.setAttribute('aria-hidden', 'true');
-                        handle.style.opacity = '0.65';
-                        handle.style.letterSpacing = '-0.15em';
+                        handle.style.cursor = 'grab';
                         row.appendChild(handle);
 
-                        var box = document.createElement('input');
+                        var body = document.createElement('div');
+                        body.className = 'listItemBody';
+                        var name = document.createElement('h3');
+                        name.className = 'listItemBodyText';
+                        name.textContent = meta.name;
+                        body.appendChild(name);
+                        row.appendChild(body);
+
+                        var label = document.createElement('label');
+                        label.className = 'emby-checkbox-label';
+                        var box = document.createElement('input', { is: 'emby-checkbox' });
                         box.type = 'checkbox';
                         box.checked = state.enabled.indexOf(id) >= 0;
                         box.addEventListener('mousedown', function (event) { event.stopPropagation(); });
                         box.addEventListener('click', function (event) { event.stopPropagation(); });
                         box.addEventListener('change', syncProviderSections);
-                        row.appendChild(box);
-
-                        var name = document.createElement('span');
-                        name.textContent = meta.name;
-                        row.appendChild(name);
+                        var boxLabel = document.createElement('span');
+                        boxLabel.className = 'checkboxLabel';
+                        label.appendChild(box);
+                        label.appendChild(boxLabel);
+                        row.appendChild(label);
 
                         row.addEventListener('dragstart', function (event) {
                             dragging = row;
@@ -241,6 +249,7 @@
                     }
                     sawRun = running;
                     byId('clearCache').disabled = running;
+                    byId('runNow').disabled = running;
                     var locking = running && state.mode === 'apply';
 
                     var host = byId('discogsResults');
@@ -386,7 +395,7 @@
                         byId('Workers').value = config.Workers || 1;
                         renderProviders(config);
                         Dashboard.hideLoadingMsg();
-                        startLookup();
+                        refresh();
                     }).catch(function () {
                         Dashboard.hideLoadingMsg();
                     });
@@ -398,7 +407,11 @@
 
                 page.querySelector('#DiscogsArtistsConfigForm').addEventListener('submit', function (event) {
                     event.preventDefault();
-                    saveConfig(true).then(startLookup).catch(fail);
+                    saveConfig(true).catch(fail);
+                });
+
+                byId('runNow').addEventListener('click', function () {
+                    startLookup();
                 });
 
                 byId('clearCache').addEventListener('click', function () {
