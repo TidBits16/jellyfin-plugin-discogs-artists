@@ -454,7 +454,7 @@ public sealed class ArtistLibraryService
             return false;
         }
 
-        var separators = Configuration().Separators;
+        var separators = ArtistCredits.CombinedSeparators;
         DiscogsRelease? release = null;
         if (row.DiscogsReleaseId is int releaseId)
         {
@@ -516,7 +516,7 @@ public sealed class ArtistLibraryService
             return false;
         }
 
-        var separators = Configuration().Separators;
+        var separators = ArtistCredits.CombinedSeparators;
         var parent = track.GetParent() as MusicAlbum;
         DiscogsRelease? release = null;
         if (row.Confidence is "high" or "medium" && row.DiscogsReleaseId is int releaseId)
@@ -600,7 +600,7 @@ public sealed class ArtistLibraryService
         IReadOnlyList<string> currentArtists,
         CancellationToken cancellationToken)
     {
-        var separators = Configuration().Separators;
+        var separators = ArtistCredits.CombinedSeparators;
         var onlyCombined = Configuration().OnlyCombinedCredits;
         var release = await _discogs.MatchReleaseAsync(album.Name, currentArtists, separators, cancellationToken).ConfigureAwait(false);
         var albumProposal = release is null ? LocalNames(currentArtists, separators) : ArtistCredits.Names(release.Artists);
@@ -842,7 +842,7 @@ public sealed class ArtistLibraryService
             return row;
         }
 
-        if (ArtistCredits.IsCombined(name, Configuration().Separators))
+        if (ArtistCredits.IsCombined(name, ArtistCredits.CombinedSeparators))
         {
             row.Note = "This name still joins more than one artist. Run the music action to split it.";
             return row;
@@ -919,7 +919,7 @@ public sealed class ArtistLibraryService
             return row;
         }
 
-        var separators = Configuration().Separators;
+        var separators = ArtistCredits.CombinedSeparators;
         var release = await _discogs.MatchReleaseAsync(albumName, currentArtists, separators, cancellationToken).ConfigureAwait(false);
         if (release is null)
         {
@@ -991,7 +991,7 @@ public sealed class ArtistLibraryService
                 yield break;
             }
 
-            if (config.OnlyCombinedCredits && !HasCombinedCredit(album, config.Separators))
+            if (config.OnlyCombinedCredits && !HasCombinedCredit(album, ArtistCredits.CombinedSeparators))
             {
                 continue;
             }

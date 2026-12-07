@@ -118,6 +118,11 @@ public static partial class ArtistCredits
     }
 
     /// <summary>
+    /// Characters Jellyfin uses when it stores several artists in one name. Discogs supplies the real names.
+    /// </summary>
+    public const string CombinedSeparators = ";";
+
+    /// <summary>
     /// Splits a library credit on the configured separator characters.
     /// </summary>
     /// <param name="value">Artist string from Jellyfin.</param>

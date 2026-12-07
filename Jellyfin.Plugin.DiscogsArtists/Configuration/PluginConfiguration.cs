@@ -18,11 +18,6 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool OnlyCombinedCredits { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the characters that mark a combined credit, such as ";".
-    /// </summary>
-    public string Separators { get; set; } = ";";
-
-    /// <summary>
     /// Gets or sets how many albums one preview or apply pass will visit.
     /// </summary>
     public int MaxAlbums { get; set; } = 40;

@@ -18,17 +18,13 @@
                             <div class="fieldDescription">Create one at discogs.com/settings/developers.</div>
                         </div>
                         <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="Separators">Separator characters</label>
-                            <input id="Separators" type="text" is="emby-input" value=";" />
-                        </div>
-                        <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="MaxAlbums">Albums per pass</label>
                             <input id="MaxAlbums" type="number" is="emby-input" min="1" max="500" value="40" />
                         </div>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label">
                                 <input id="OnlyCombinedCredits" type="checkbox" is="emby-checkbox" checked />
-                                <span>Only tracks whose artist credit contains a separator</span>
+                                <span>Only tracks that still store more than one artist in one name</span>
                             </label>
                         </div>
                         <details style="margin:1.2em 0;">
@@ -82,7 +78,6 @@
                     return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.DiscogsToken = byId('DiscogsToken').value.trim();
                         config.OnlyCombinedCredits = byId('OnlyCombinedCredits').checked;
-                        config.Separators = byId('Separators').value.trim() || ';';
                         config.MaxAlbums = parseInt(byId('MaxAlbums').value, 10) || 40;
                         config.Workers = parseInt(byId('Workers').value, 10) || 1;
                         var saved = ApiClient.updatePluginConfiguration(pluginId, config);
@@ -270,7 +265,6 @@
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         byId('DiscogsToken').value = config.DiscogsToken || '';
                         byId('OnlyCombinedCredits').checked = config.OnlyCombinedCredits !== false;
-                        byId('Separators').value = config.Separators || ';';
                         byId('MaxAlbums').value = config.MaxAlbums || 40;
                         byId('Workers').value = config.Workers || 1;
                         Dashboard.hideLoadingMsg();
