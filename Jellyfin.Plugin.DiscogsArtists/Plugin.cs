@@ -1,0 +1,53 @@
+using System.Globalization;
+using Jellyfin.Plugin.DiscogsArtists.Configuration;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
+
+namespace Jellyfin.Plugin.DiscogsArtists;
+
+/// <summary>
+/// Splits combined artist credits using Discogs album data.
+/// </summary>
+public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Plugin"/> class.
+    /// </summary>
+    /// <param name="applicationPaths">Application paths.</param>
+    /// <param name="xmlSerializer">XML serializer used for the plugin configuration file.</param>
+    public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
+        : base(applicationPaths, xmlSerializer)
+    {
+        Instance = this;
+    }
+
+    /// <summary>
+    /// Gets the current plugin instance.
+    /// </summary>
+    public static Plugin? Instance { get; private set; }
+
+    /// <inheritdoc />
+    public override string Name => "Discogs Artists";
+
+    /// <inheritdoc />
+    public override Guid Id => Guid.Parse("20557b17-a8fd-4f30-bf65-94e06c219fa7");
+
+    /// <inheritdoc />
+    public override string Description => "Looks albums up on Discogs and splits a combined credit such as \"ivycomb; Stephanafro\" into separate artists.";
+
+    /// <inheritdoc />
+    public IEnumerable<PluginPageInfo> GetPages()
+    {
+        return
+        [
+            new PluginPageInfo
+            {
+                Name = "DiscogsArtists",
+                DisplayName = "Discogs Artists",
+                EmbeddedResourcePath = string.Format(CultureInfo.InvariantCulture, "{0}.Configuration.configPage.html", GetType().Namespace)
+            }
+        ];
+    }
+}

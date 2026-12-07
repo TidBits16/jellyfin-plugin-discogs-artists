@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Discogs Artists</title>
+</head>
+<body>
+    <div id="DiscogsArtistsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="DiscogsArtistsConfigForm">
+                    <div class="verticalSection">
+                        <h2 class="sectionTitle">Discogs</h2>
+                        <p class="fieldDescription">Two actions share this page. Music splits a combined credit such as <b>ivycomb; Stephanafro</b> and can fill a missing album cover. Artists fills a missing photo and biography from the Discogs artist page. Both show a preview before anything is saved. Nothing is deleted.</p>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="DiscogsToken">Personal access token</label>
+                            <input id="DiscogsToken" type="password" is="emby-input" autocomplete="off" />
+                            <div class="fieldDescription">Create one at discogs.com/settings/developers. Discogs rejects requests that do not send a token.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="Separators">Separator characters</label>
+                            <input id="Separators" type="text" is="emby-input" value=";" />
+                            <div class="fieldDescription">Credits containing one of these characters are treated as combined. Semicolon is the usual Discogs join.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MaxAlbums">Items per pass</label>
+                            <input id="MaxAlbums" type="number" is="emby-input" min="1" max="500" value="40" />
+                            <div class="fieldDescription">Discogs allows about 60 requests a minute, so each album takes a couple of seconds.</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="OnlyCombinedCredits" type="checkbox" is="emby-checkbox" checked />
+                                <span>Only albums whose artist credit contains a separator</span>
+                            </label>
+                        </div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+
+                <div class="verticalSection">
+                    <h2 class="sectionTitle">Working on</h2>
+                    <p id="discogsStatus" aria-live="polite" style="font-size:1.05rem;margin:0 0 0.6em;">Idle.</p>
+                    <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0 0 1em;">
+                        <div id="discogsProgressBar" style="height:100%;width:0;background:#00a4dc;"></div>
+                    </div>
+                    <h3 class="sectionTitle">Music</h3>
+                    <p class="fieldDescription">Looks each album up on Discogs, splits combined artist credits, and offers cover art when the album does not have one.</p>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.5em;margin-bottom:1.2em;">
+                        <button is="emby-button" type="button" id="musicPreview" class="raised emby-button">
+                            <span>Preview music</span>
+                        </button>
+                        <button is="emby-button" type="button" id="musicApply" class="raised emby-button">
+                            <span>Apply selected music</span>
+                        </button>
+                    </div>
+
+                    <h3 class="sectionTitle">Artists</h3>
+                    <p class="fieldDescription">Looks each artist up on Discogs and offers a photo and biography when Jellyfin does not already have them.</p>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.5em;margin-bottom:1.2em;">
+                        <button is="emby-button" type="button" id="artistPreview" class="raised emby-button">
+                            <span>Preview artists</span>
+                        </button>
+                        <button is="emby-button" type="button" id="artistApply" class="raised emby-button">
+                            <span>Apply selected artists</span>
+                        </button>
+                        <button is="emby-button" type="button" id="discogsCancel" class="emby-button">
+                            <span>Stop</span>
+                        </button>
+                    </div>
+
+                    <h3 class="sectionTitle">Look up one album</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="LookupAlbum">Album</label>
+                        <input id="LookupAlbum" type="text" is="emby-input" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="LookupArtist">Artist credit</label>
+                        <input id="LookupArtist" type="text" is="emby-input" placeholder="ivycomb; Stephanafro" />
+                    </div>
+                    <button is="emby-button" type="button" id="discogsLookup" class="raised emby-button">
+                        <span>Look up on Discogs</span>
+                    </button>
+
+                    <h3 class="sectionTitle" style="margin-top:1.4em;">Look up one artist</h3>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="LookupArtistName">Artist</label>
+                        <input id="LookupArtistName" type="text" is="emby-input" placeholder="ivycomb" />
+                    </div>
+                    <button is="emby-button" type="button" id="artistLookup" class="raised emby-button">
+                        <span>Look up artist</span>
+                    </button>
+                </div>
+
+                <div class="verticalSection">
+                    <h2 class="sectionTitle">Preview</h2>
+                    <p class="fieldDescription">High and medium matches come from Discogs. Music rows can also be a local separator split when no release matches. Photos and covers are saved only when Jellyfin does not already have one. A later “replace all metadata” scan can read the original file tags again. Turning on that music library’s custom tag delimiter and including “;” keeps a split the next time the files are scanned.</p>
+                    <div id="discogsResults"></div>
+                </div>
+            </div>
+        </div>
+        <script type="text/javascript">
+            (function () {
+                var pluginId = '20557b17-a8fd-4f30-bf65-94e06c219fa7';
+                var page = document.querySelector('#DiscogsArtistsConfigPage');
+                var timer = 0;
+
+                function byId(id) {
+                    return page.querySelector('#' + id);
+                }
+
+                function saveConfig(announce) {
+                    return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.DiscogsToken = byId('DiscogsToken').value.trim();
+                        config.OnlyCombinedCredits = byId('OnlyCombinedCredits').checked;
+                        config.Separators = byId('Separators').value.trim() || ';';
+                        config.MaxAlbums = parseInt(byId('MaxAlbums').value, 10) || 40;
+                        var saved = ApiClient.updatePluginConfiguration(pluginId, config);
+                        if (announce) {
+                            saved = saved.then(Dashboard.processPluginConfigurationUpdateResult);
+                        }
+                        return saved;
+                    });
+                }
+
+                function post(path, body) {
+                    return ApiClient.ajax({
+                        type: 'POST',
+                        url: ApiClient.getUrl('DiscogsArtists/' + path),
+                        data: body ? JSON.stringify(body) : '{}',
+                        contentType: 'application/json',
+                        dataType: 'json'
+                    });
+                }
+
+                function schedule() {
+                    window.clearTimeout(timer);
+                    timer = window.setTimeout(refresh, 1000);
+                }
+
+                function render(state) {
+                    var status = byId('discogsStatus');
+                    var text = state.current || 'Idle.';
+                    if (state.total) {
+                        text += ' (' + state.completed + ' / ' + state.total + ')';
+                    }
+                    if (state.error) {
+                        text = state.error;
+                    }
+                    status.textContent = text;
+
+                    var fraction = state.total ? (state.completed / state.total) : (state.running ? 0.08 : 0);
+                    byId('discogsProgressBar').style.width = Math.round(fraction * 100) + '%';
+
+                    var running = !!state.running;
+                    ['musicPreview', 'musicApply', 'artistPreview', 'artistApply', 'discogsLookup', 'artistLookup'].forEach(function (id) {
+                        byId(id).disabled = running;
+                    });
+
+                    var host = byId('discogsResults');
+                    host.textContent = '';
+                    var rows = state.results || [];
+                    if (!rows.length) {
+                        var empty = document.createElement('p');
+                        empty.className = 'fieldDescription';
+                        empty.textContent = state.target === 'artists'
+                            ? 'No artists in the preview yet.'
+                            : 'No albums in the preview yet.';
+                        host.appendChild(empty);
+                        return;
+                    }
+
+                    var table = document.createElement('table');
+                    table.style.width = '100%';
+                    table.style.borderCollapse = 'collapse';
+                    var head = document.createElement('tr');
+                    var headers = state.target === 'artists'
+                        ? ['', 'Artist', 'In Jellyfin', 'From Discogs', '']
+                        : ['', 'Album', 'In Jellyfin', 'From Discogs', ''];
+                    headers.forEach(function (label) {
+                        var cell = document.createElement('th');
+                        cell.textContent = label;
+                        cell.style.textAlign = 'left';
+                        cell.style.padding = '0.4em';
+                        head.appendChild(cell);
+                    });
+                    table.appendChild(head);
+
+                    rows.forEach(function (row) {
+                        var tr = document.createElement('tr');
+                        tr.style.verticalAlign = 'top';
+                        tr.style.borderTop = '1px solid rgba(127,127,127,0.35)';
+
+                        var checkCell = document.createElement('td');
+                        checkCell.style.padding = '0.4em';
+                        if (row.itemId && row.changed && row.confidence !== 'none') {
+                            var box = document.createElement('input');
+                            box.type = 'checkbox';
+                            box.className = 'discogs-pick';
+                            box.dataset.itemId = row.itemId;
+                            box.checked = row.confidence === 'high' || row.confidence === 'medium';
+                            checkCell.appendChild(box);
+                        }
+                        tr.appendChild(checkCell);
+
+                        var albumCell = document.createElement('td');
+                        albumCell.style.padding = '0.4em';
+                        if (row.coverUrl && row.coverUrl.indexOf('https://') === 0) {
+                            var image = document.createElement('img');
+                            image.src = row.coverUrl;
+                            image.alt = '';
+                            image.width = 48;
+                            image.height = 48;
+                            image.style.display = 'block';
+                            image.style.marginBottom = '0.3em';
+                            image.style.objectFit = 'cover';
+                            albumCell.appendChild(image);
+                        }
+                        var title = document.createElement('div');
+                        title.textContent = row.title || row.album || '';
+                        albumCell.appendChild(title);
+                        if (row.year) {
+                            var year = document.createElement('div');
+                            year.className = 'fieldDescription';
+                            year.textContent = String(row.year);
+                            albumCell.appendChild(year);
+                        }
+                        tr.appendChild(albumCell);
+
+                        var currentCell = document.createElement('td');
+                        currentCell.style.padding = '0.4em';
+                        currentCell.textContent = row.kind === 'artist'
+                            ? (row.hasImage ? 'Has a photo' : 'No photo')
+                            : (row.currentArtists || []).join(', ');
+                        tr.appendChild(currentCell);
+
+                        var proposedCell = document.createElement('td');
+                        proposedCell.style.padding = '0.4em';
+                        proposedCell.textContent = (row.proposedArtists || []).join(', ');
+                        if (row.kind === 'artist' && row.profile) {
+                            var profile = document.createElement('div');
+                            profile.className = 'fieldDescription';
+                            profile.textContent = row.profile.length > 180 ? row.profile.substring(0, 180) + '…' : row.profile;
+                            proposedCell.appendChild(profile);
+                        }
+                        if (row.genres && row.genres.length) {
+                            var genres = document.createElement('div');
+                            genres.className = 'fieldDescription';
+                            genres.textContent = row.genres.join(', ');
+                            proposedCell.appendChild(genres);
+                        }
+                        tr.appendChild(proposedCell);
+
+                        var noteCell = document.createElement('td');
+                        noteCell.style.padding = '0.4em';
+                        var badge = document.createElement('div');
+                        badge.textContent = row.confidence || '';
+                        noteCell.appendChild(badge);
+                        var note = document.createElement('div');
+                        note.className = 'fieldDescription';
+                        note.textContent = row.note || '';
+                        noteCell.appendChild(note);
+                        if (row.discogsUrl && row.discogsUrl.indexOf('https://www.discogs.com/') === 0) {
+                            var link = document.createElement('a');
+                            link.href = row.discogsUrl;
+                            link.target = '_blank';
+                            link.rel = 'noopener';
+                            link.textContent = 'Discogs';
+                            noteCell.appendChild(link);
+                        }
+                        tr.appendChild(noteCell);
+                        table.appendChild(tr);
+                    });
+
+                    host.appendChild(table);
+                }
+
+                function refresh() {
+                    return ApiClient.getJSON(ApiClient.getUrl('DiscogsArtists/Status')).then(function (state) {
+                        render(state);
+                        if (state.running) {
+                            schedule();
+                        }
+                    }).catch(function () {
+                        byId('discogsStatus').textContent = 'Could not read the preview. Restart Jellyfin if the plugin was just copied in.';
+                    });
+                }
+
+                function fail(error) {
+                    var message = 'The request failed.';
+                    if (error && error.responseJSON && error.responseJSON.message) {
+                        message = error.responseJSON.message;
+                    }
+                    byId('discogsStatus').textContent = message;
+                }
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        byId('DiscogsToken').value = config.DiscogsToken || '';
+                        byId('OnlyCombinedCredits').checked = config.OnlyCombinedCredits !== false;
+                        byId('Separators').value = config.Separators || ';';
+                        byId('MaxAlbums').value = config.MaxAlbums || 40;
+                        Dashboard.hideLoadingMsg();
+                        refresh();
+                    }).catch(function () {
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                page.addEventListener('pagehide', function () {
+                    window.clearTimeout(timer);
+                });
+
+                page.querySelector('#DiscogsArtistsConfigForm').addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    saveConfig(true).catch(fail);
+                });
+
+                byId('musicPreview').addEventListener('click', function () {
+                    byId('discogsStatus').textContent = 'Reading the music library…';
+                    saveConfig(false).then(function () {
+                        return post('Music/Preview');
+                    }).then(refresh).catch(fail);
+                });
+
+                byId('artistPreview').addEventListener('click', function () {
+                    byId('discogsStatus').textContent = 'Reading artists…';
+                    saveConfig(false).then(function () {
+                        return post('Artists/Preview');
+                    }).then(refresh).catch(fail);
+                });
+
+                byId('discogsLookup').addEventListener('click', function () {
+                    var album = byId('LookupAlbum').value.trim();
+                    var artist = byId('LookupArtist').value.trim();
+                    if (!album) {
+                        byId('discogsStatus').textContent = 'Enter an album name to look up.';
+                        return;
+                    }
+                    byId('discogsStatus').textContent = 'Looking up “' + album + '” by ' + (artist || 'unknown artist') + ' on Discogs…';
+                    saveConfig(false).then(function () {
+                        return post('Lookup', { Album: album, Artist: artist });
+                    }).then(refresh).catch(fail);
+                });
+
+                function selectedIds() {
+                    return Array.prototype.map.call(page.querySelectorAll('.discogs-pick:checked'), function (box) {
+                        return box.dataset.itemId;
+                    });
+                }
+
+                byId('musicApply').addEventListener('click', function () {
+                    var ids = selectedIds();
+                    if (!ids.length) {
+                        byId('discogsStatus').textContent = 'Select at least one album. A one-off lookup is not in the library, so it cannot be applied.';
+                        return;
+                    }
+                    if (!window.confirm('Update ' + ids.length + ' album(s)?')) {
+                        return;
+                    }
+                    post('Music/Apply', { ItemIds: ids }).then(refresh).catch(fail);
+                });
+
+                byId('artistLookup').addEventListener('click', function () {
+                    var name = byId('LookupArtistName').value.trim();
+                    if (!name) {
+                        byId('discogsStatus').textContent = 'Enter an artist name to look up.';
+                        return;
+                    }
+                    byId('discogsStatus').textContent = 'Looking up artist “' + name + '” on Discogs…';
+                    saveConfig(false).then(function () {
+                        return post('Artists/Lookup', { Name: name });
+                    }).then(refresh).catch(fail);
+                });
+
+                byId('artistApply').addEventListener('click', function () {
+                    var ids = selectedIds();
+                    if (!ids.length) {
+                        byId('discogsStatus').textContent = 'Select at least one artist. A one-off lookup is not in the library, so it cannot be applied.';
+                        return;
+                    }
+                    if (!window.confirm('Update ' + ids.length + ' artist(s)?')) {
+                        return;
+                    }
+                    post('Artists/Apply', { ItemIds: ids }).then(refresh).catch(fail);
+                });
+
+                byId('discogsCancel').addEventListener('click', function () {
+                    post('Cancel').then(refresh).catch(fail);
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>
