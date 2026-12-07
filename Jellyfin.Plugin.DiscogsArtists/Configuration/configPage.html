@@ -42,21 +42,9 @@
                 </form>
 
                 <div class="verticalSection">
-                    <h2 class="sectionTitle">Track updates</h2>
-                    <p id="discogsStatus" aria-live="polite" style="font-size:1.05rem;margin:0 0 0.6em;">Look up tracks to see a list of updates.</p>
-                    <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0 0 1em;">
+                    <p id="discogsStatus" aria-live="polite" style="margin:0;"></p>
+                    <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0 0 0.8em;">
                         <div id="discogsProgressBar" style="height:100%;width:0;background:#00a4dc;"></div>
-                    </div>
-                    <div style="display:flex;flex-wrap:wrap;gap:0.5em;margin-bottom:1em;">
-                        <button is="emby-button" type="button" id="musicPreview" class="raised emby-button">
-                            <span>Look up tracks</span>
-                        </button>
-                        <button is="emby-button" type="button" id="musicApply" class="raised emby-button">
-                            <span>Apply</span>
-                        </button>
-                        <button is="emby-button" type="button" id="discogsCancel" class="emby-button">
-                            <span>Stop</span>
-                        </button>
                     </div>
                     <div id="discogsResults"></div>
                 </div>
@@ -69,6 +57,7 @@
                 var timer = 0;
                 var chosen = {};
                 var sawRun = false;
+                var applyWhenFinished = false;
 
                 function byId(id) {
                     return page.querySelector('#' + id);
@@ -118,27 +107,18 @@
                 }
 
                 function render(state) {
-                    var status = byId('discogsStatus');
-                    var text = state.current || 'Look up tracks to see a list of updates.';
-                    if (state.total) {
-                        text += ' (' + state.completed + ' / ' + state.total + ')';
-                    }
-                    if (state.error) {
-                        text = state.error;
-                    }
-                    status.textContent = text;
+                    byId('discogsStatus').textContent = state.error || '';
 
                     var fraction = state.total ? (state.completed / state.total) : (state.running ? 0.08 : 0);
                     byId('discogsProgressBar').style.width = Math.round(fraction * 100) + '%';
 
                     var running = !!state.running;
-                    if (running && !sawRun) {
+                    if (running && state.mode === 'preview' && !sawRun) {
                         chosen = {};
                     }
                     sawRun = running;
-                    byId('musicPreview').disabled = running;
-                    byId('musicApply').disabled = running;
                     byId('clearCache').disabled = running;
+                    var locking = running && state.mode === 'apply';
 
                     var host = byId('discogsResults');
                     host.textContent = '';
@@ -149,10 +129,6 @@
                         return row.itemId && row.changed && row.confidence !== 'none';
                     });
                     if (!updates.length) {
-                        var empty = document.createElement('p');
-                        empty.className = 'fieldDescription';
-                        empty.textContent = running ? 'Looking up tracks…' : 'No updates yet.';
-                        host.appendChild(empty);
                         return;
                     }
 
@@ -170,7 +146,7 @@
                     var all = document.createElement('input');
                     all.type = 'checkbox';
                     all.id = 'discogsAll';
-                    all.disabled = running;
+                    all.disabled = locking;
                     header.appendChild(all);
                     var allLabel = document.createElement('span');
                     allLabel.textContent = 'Apply all updates (' + updates.length + ')';
@@ -189,7 +165,7 @@
                         box.type = 'checkbox';
                         box.className = 'discogs-pick';
                         box.dataset.itemId = row.itemId;
-                        box.disabled = running;
+                        box.disabled = locking;
                         if (!Object.prototype.hasOwnProperty.call(chosen, row.itemId)) {
                             chosen[row.itemId] = true;
                         }
@@ -237,12 +213,37 @@
 
                 function refresh() {
                     return ApiClient.getJSON(ApiClient.getUrl('DiscogsArtists/Status')).then(function (state) {
+                        var wasRunning = sawRun;
                         render(state);
                         if (state.running) {
                             schedule();
+                            return;
+                        }
+                        if (applyWhenFinished && wasRunning && !state.error) {
+                            applyWhenFinished = false;
+                            var ids = selectedIds();
+                            if (ids.length) {
+                                return post('Music/Apply', { ItemIds: ids }).then(refresh);
+                            }
                         }
                     }).catch(function () {
                         byId('discogsStatus').textContent = 'Could not read the preview. Restart Jellyfin if the plugin was just copied in.';
+                    });
+                }
+
+                function startLookup() {
+                    chosen = {};
+                    sawRun = false;
+                    applyWhenFinished = true;
+                    return saveConfig(false).then(function () {
+                        return post('Music/Preview');
+                    }).then(refresh).catch(function (error) {
+                        if (error && error.status === 409) {
+                            applyWhenFinished = true;
+                            return refresh();
+                        }
+                        applyWhenFinished = false;
+                        fail(error);
                     });
                 }
 
@@ -267,7 +268,7 @@
                         byId('OnlyCombinedCredits').checked = config.OnlyCombinedCredits !== false;
                         byId('Workers').value = config.Workers || 1;
                         Dashboard.hideLoadingMsg();
-                        refresh();
+                        startLookup();
                     }).catch(function () {
                         Dashboard.hideLoadingMsg();
                     });
@@ -279,39 +280,14 @@
 
                 page.querySelector('#DiscogsArtistsConfigForm').addEventListener('submit', function (event) {
                     event.preventDefault();
-                    saveConfig(true).catch(fail);
-                });
-
-                byId('musicPreview').addEventListener('click', function () {
-                    chosen = {};
-                    sawRun = false;
-                    byId('discogsStatus').textContent = 'Looking up tracks…';
-                    saveConfig(false).then(function () {
-                        return post('Music/Preview');
-                    }).then(refresh).catch(fail);
-                });
-
-                byId('musicApply').addEventListener('click', function () {
-                    var ids = selectedIds();
-                    if (!ids.length) {
-                        byId('discogsStatus').textContent = 'Check at least one update.';
-                        return;
-                    }
-                    post('Music/Apply', { ItemIds: ids }).then(refresh).catch(fail);
-                });
-
-                byId('discogsCancel').addEventListener('click', function () {
-                    post('Cancel').then(refresh).catch(fail);
+                    saveConfig(true).then(startLookup).catch(fail);
                 });
 
                 byId('clearCache').addEventListener('click', function () {
                     if (!window.confirm('Remove the local Discogs cache? The next lookup will ask Discogs again.')) {
                         return;
                     }
-                    byId('discogsStatus').textContent = 'Removing the local cache…';
-                    post('Cache/Clear').then(function () {
-                        byId('discogsStatus').textContent = 'Local cache removed.';
-                    }).catch(fail);
+                    post('Cache/Clear').then(startLookup).catch(fail);
                 });
             })();
         </script>
