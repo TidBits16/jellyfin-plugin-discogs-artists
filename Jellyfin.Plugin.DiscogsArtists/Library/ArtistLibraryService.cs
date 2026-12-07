@@ -2,6 +2,7 @@ using System.Globalization;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.DiscogsArtists.Configuration;
 using Jellyfin.Plugin.DiscogsArtists.Discogs;
+using Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
@@ -19,6 +20,7 @@ public sealed class ArtistLibraryService
     private readonly ILibraryManager _libraryManager;
     private readonly IProviderManager _providerManager;
     private readonly DiscogsClient _discogs;
+    private readonly MusicBrainzClient _musicBrainz;
     private readonly ILogger<ArtistLibraryService> _logger;
     private readonly object _sync = new();
     private readonly List<ArtistPreviewRow> _results = [];
@@ -37,12 +39,14 @@ public sealed class ArtistLibraryService
     /// <param name="libraryManager">Library manager.</param>
     /// <param name="providerManager">Provider manager, used to store downloaded images.</param>
     /// <param name="discogs">Discogs client.</param>
+    /// <param name="musicBrainz">MusicBrainz client.</param>
     /// <param name="logger">Logger.</param>
-    public ArtistLibraryService(ILibraryManager libraryManager, IProviderManager providerManager, DiscogsClient discogs, ILogger<ArtistLibraryService> logger)
+    public ArtistLibraryService(ILibraryManager libraryManager, IProviderManager providerManager, DiscogsClient discogs, MusicBrainzClient musicBrainz, ILogger<ArtistLibraryService> logger)
     {
         _libraryManager = libraryManager;
         _providerManager = providerManager;
         _discogs = discogs;
+        _musicBrainz = musicBrainz;
         _logger = logger;
     }
 
@@ -256,6 +260,16 @@ public sealed class ArtistLibraryService
         try
         {
             var config = Configuration();
+            if (MetadataProviders.Enabled(config).Count == 0)
+            {
+                lock (_sync)
+                {
+                    _current = "Check a provider to look up tracks.";
+                }
+
+                return;
+            }
+
             var albums = AlbumsToPreview().ToList();
             lock (_sync)
             {
@@ -517,20 +531,15 @@ public sealed class ArtistLibraryService
         }
 
         var parent = track.GetParent() as MusicAlbum;
-        if (row.DiscogsReleaseId is not int releaseId)
+        var identified = await ReloadReleaseAsync(row, cancellationToken).ConfigureAwait(false);
+        if (identified is null)
         {
+            row.Note = "That release is no longer available.";
             return false;
         }
 
-        var release = await _discogs.GetReleaseAsync(releaseId, cancellationToken).ConfigureAwait(false);
-        if (release is null)
-        {
-            row.Note = "Discogs release is no longer available.";
-            return false;
-        }
-
-        var nextAlbumArtists = ArtistCredits.Names(release.Artists);
-        var nextArtists = TrackArtists(track, release, nextAlbumArtists);
+        var nextAlbumArtists = identified.AlbumArtists;
+        var nextArtists = ArtistsForTrack(track, identified);
         if (nextAlbumArtists.Count == 0 || nextArtists.Count == 0)
         {
             return false;
@@ -546,7 +555,7 @@ public sealed class ArtistLibraryService
 
         track.AlbumArtists = nextAlbumArtists.ToArray();
         track.Artists = nextArtists.ToArray();
-        StampRelease(track, release);
+        StampIdentified(track, identified);
         await SavePeopleAsync(track, track.AlbumArtists, track.Artists, cancellationToken).ConfigureAwait(false);
         foreach (var name in nextAlbumArtists.Concat(nextArtists))
         {
@@ -604,23 +613,37 @@ public sealed class ArtistLibraryService
         IReadOnlyList<string> currentArtists,
         CancellationToken cancellationToken)
     {
-        var release = await _discogs.MatchReleaseAsync(album.Name, currentArtists, ArtistCredits.CombinedSeparators, cancellationToken).ConfigureAwait(false);
+        IdentifiedRelease? release = null;
+        var confidence = "none";
+        foreach (var provider in MetadataProviders.Enabled(Configuration()))
+        {
+            var candidate = await IdentifyAsync(provider, album.Name, currentArtists, cancellationToken).ConfigureAwait(false);
+            if (candidate is null || candidate.AlbumArtists.Count == 0)
+            {
+                continue;
+            }
+
+            var rank = ArtistCredits.MatchConfidence(album.Name, candidate.Title, currentArtists, candidate.AlbumArtists);
+            if (rank is not ("high" or "medium"))
+            {
+                continue;
+            }
+
+            release = candidate;
+            confidence = rank;
+            break;
+        }
+
         if (release is null)
         {
             return [];
         }
 
-        var albumArtists = ArtistCredits.Names(release.Artists);
-        var confidence = ArtistCredits.Confidence(album.Name, currentArtists, release, albumArtists);
-        if (albumArtists.Count == 0 || confidence is not ("high" or "medium"))
-        {
-            return [];
-        }
-
+        var albumArtists = release.AlbumArtists;
         var rows = new List<ArtistPreviewRow>();
         foreach (var track in album.Tracks.OrderBy(song => song.IndexNumber ?? 0).ThenBy(song => song.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var trackArtists = TrackArtists(track, release, albumArtists);
+            var trackArtists = ArtistsForTrack(track, release);
             if (trackArtists.Count == 0
                 || (ArtistCredits.SameArtists(track.Artists, trackArtists)
                     && ArtistCredits.SameArtists(track.AlbumArtists, albumArtists)))
@@ -648,16 +671,91 @@ public sealed class ArtistLibraryService
                 Album = album.Name,
                 CurrentArtists = current,
                 ProposedArtists = proposed,
-                Year = ArtistCredits.Year(release.Released),
-                DiscogsUrl = "https://www.discogs.com/release/" + release.Id.ToString(CultureInfo.InvariantCulture),
-                DiscogsReleaseId = release.Id,
+                Year = release.Year,
+                DiscogsUrl = release.Url,
+                Provider = release.Provider,
+                ProviderReleaseId = release.Id,
+                DiscogsReleaseId = release.Provider == "discogs" && int.TryParse(release.Id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var discogsId) ? discogsId : null,
                 Confidence = confidence,
                 Changed = true,
-                Note = "Discogs credits " + string.Join(", ", proposed) + "."
+                Note = release.Provider + " credits " + string.Join(", ", proposed) + "."
             });
         }
 
         return rows;
+    }
+
+    private async Task<IdentifiedRelease?> IdentifyAsync(
+        string provider,
+        string album,
+        IReadOnlyList<string> currentArtists,
+        CancellationToken cancellationToken)
+    {
+        if (provider == "discogs")
+        {
+            var release = await _discogs.MatchReleaseAsync(album, currentArtists, ArtistCredits.CombinedSeparators, cancellationToken).ConfigureAwait(false);
+            return release is null ? null : FromDiscogs(release);
+        }
+
+        if (provider == "musicbrainz")
+        {
+            return await _musicBrainz.MatchAsync(album, currentArtists, cancellationToken).ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private async Task<IdentifiedRelease?> ReloadReleaseAsync(ArtistPreviewRow row, CancellationToken cancellationToken)
+    {
+        if (row.Provider == "musicbrainz" && !string.IsNullOrWhiteSpace(row.ProviderReleaseId))
+        {
+            return await _musicBrainz.GetByIdAsync(row.ProviderReleaseId, cancellationToken).ConfigureAwait(false);
+        }
+
+        var releaseId = row.DiscogsReleaseId
+            ?? (int.TryParse(row.ProviderReleaseId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) ? parsed : (int?)null);
+        if (releaseId is not int id)
+        {
+            return null;
+        }
+
+        var release = await _discogs.GetReleaseAsync(id, cancellationToken).ConfigureAwait(false);
+        return release is null ? null : FromDiscogs(release);
+    }
+
+    private static IdentifiedRelease FromDiscogs(DiscogsRelease release)
+    {
+        return new IdentifiedRelease
+        {
+            Provider = "discogs",
+            Id = release.Id.ToString(CultureInfo.InvariantCulture),
+            Title = release.Title,
+            AlbumArtists = ArtistCredits.Names(release.Artists),
+            Tracks = release.Tracklist
+                .Select(track => new IdentifiedTrack(track.Title, ArtistCredits.Names(track.Artists)))
+                .ToList(),
+            Year = ArtistCredits.Year(release.Released),
+            Url = "https://www.discogs.com/release/" + release.Id.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static IReadOnlyList<string> ArtistsForTrack(Audio track, IdentifiedRelease release)
+    {
+        var folded = ArtistCredits.Fold(track.Name);
+        var match = release.Tracks.FirstOrDefault(song =>
+            ArtistCredits.Fold(song.Title) == folded && song.Artists.Count > 0);
+        return match?.Artists is { Count: > 0 } artists ? artists : release.AlbumArtists;
+    }
+
+    private static void StampIdentified(BaseItem item, IdentifiedRelease release)
+    {
+        if (release.Provider == "musicbrainz")
+        {
+            item.ProviderIds["MusicBrainzRelease"] = release.Id;
+            return;
+        }
+
+        item.ProviderIds["DiscogsRelease"] = release.Id;
     }
 
     private async Task RunArtistPreviewAsync(CancellationToken cancellationToken)

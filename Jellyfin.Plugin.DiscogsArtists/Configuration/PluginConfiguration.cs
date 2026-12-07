@@ -16,4 +16,14 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets how many album lookups run at once. Each worker waits on Discogs, so this is also the thread count.
     /// </summary>
     public int Workers { get; set; } = 1;
+
+    /// <summary>
+    /// Gets or sets provider ids from first choice to last, separated by commas.
+    /// </summary>
+    public string ProviderOrder { get; set; } = "discogs,musicbrainz";
+
+    /// <summary>
+    /// Gets or sets the checked provider ids, separated by commas. Discogs starts on.
+    /// </summary>
+    public string EnabledProviders { get; set; } = "discogs";
 }

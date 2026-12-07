@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.DiscogsArtists.Discogs;
 using Jellyfin.Plugin.DiscogsArtists.Library;
+using Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 using MediaBrowser.Common.Api;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -17,16 +18,19 @@ public class DiscogsArtistsController : ControllerBase
 {
     private readonly ArtistLibraryService _library;
     private readonly DiscogsClient _discogs;
+    private readonly MusicBrainzClient _musicBrainz;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscogsArtistsController"/> class.
     /// </summary>
     /// <param name="library">Library preview service.</param>
     /// <param name="discogs">Discogs client, including the on-disk lookup cache.</param>
-    public DiscogsArtistsController(ArtistLibraryService library, DiscogsClient discogs)
+    /// <param name="musicBrainz">MusicBrainz client.</param>
+    public DiscogsArtistsController(ArtistLibraryService library, DiscogsClient discogs, MusicBrainzClient musicBrainz)
     {
         _library = library;
         _discogs = discogs;
+        _musicBrainz = musicBrainz;
     }
 
     /// <summary>
@@ -133,6 +137,7 @@ public class DiscogsArtistsController : ControllerBase
     public ActionResult ClearCache()
     {
         _discogs.ClearCache();
+        _musicBrainz.ClearCache();
         return Ok(new { cleared = true });
     }
 

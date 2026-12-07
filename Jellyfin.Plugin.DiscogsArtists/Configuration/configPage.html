@@ -14,8 +14,9 @@
                 </div>
                 <form id="DiscogsArtistsConfigForm">
                     <div class="verticalSection">
-                        <h2 class="sectionTitle">Discogs</h2>
-                        <p class="fieldDescription">Looks up tracks on Discogs and updates their artist data. Uncheck any row you want to skip. Nothing is deleted.</p>
+                        <h2 class="sectionTitle">Providers</h2>
+                        <p class="fieldDescription">Check the sources to use and drag them into the order they should be tried. Discogs starts on. Uncheck any track update you want to skip. Nothing is deleted.</p>
+                        <div id="providerList"></div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="DiscogsToken">Personal access token</label>
                             <input id="DiscogsToken" type="text" is="emby-input" autocomplete="off" />
@@ -52,6 +53,11 @@
                 var chosen = {};
                 var sawRun = false;
                 var applyWhenFinished = false;
+                var providers = [
+                    { id: 'discogs', name: 'Discogs' },
+                    { id: 'musicbrainz', name: 'MusicBrainz' }
+                ];
+                var dragging = null;
 
                 function byId(id) {
                     return page.querySelector('#' + id);
@@ -61,6 +67,9 @@
                     return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.DiscogsToken = byId('DiscogsToken').value.trim();
                         config.Workers = parseInt(byId('Workers').value, 10) || 1;
+                        var chosenProviders = collectProviders();
+                        config.ProviderOrder = chosenProviders.order;
+                        config.EnabledProviders = chosenProviders.enabled;
                         var saved = ApiClient.updatePluginConfiguration(pluginId, config);
                         if (announce) {
                             saved = saved.then(Dashboard.processPluginConfigurationUpdateResult);
@@ -82,6 +91,95 @@
                 function schedule() {
                     window.clearTimeout(timer);
                     timer = window.setTimeout(refresh, 1000);
+                }
+
+                function providerState(config) {
+                    var order = String(config.ProviderOrder || 'discogs,musicbrainz').split(',').map(function (id) {
+                        return id.trim().toLowerCase();
+                    }).filter(Boolean);
+                    var enabled = String(config.EnabledProviders || 'discogs').split(',').map(function (id) {
+                        return id.trim().toLowerCase();
+                    }).filter(Boolean);
+                    providers.forEach(function (provider) {
+                        if (order.indexOf(provider.id) < 0) {
+                            order.push(provider.id);
+                        }
+                    });
+                    order = order.filter(function (id) {
+                        return providers.some(function (provider) { return provider.id === id; });
+                    });
+                    return { order: order, enabled: enabled };
+                }
+
+                function collectProviders() {
+                    var order = [];
+                    var enabled = [];
+                    page.querySelectorAll('#providerList [data-provider]').forEach(function (row) {
+                        order.push(row.dataset.provider);
+                        if (row.querySelector('input').checked) {
+                            enabled.push(row.dataset.provider);
+                        }
+                    });
+                    if (!order.length) {
+                        order = ['discogs', 'musicbrainz'];
+                        enabled = ['discogs'];
+                    }
+                    return { order: order.join(','), enabled: enabled.join(',') };
+                }
+
+                function renderProviders(config) {
+                    var state = providerState(config || {});
+                    var host = byId('providerList');
+                    host.textContent = '';
+                    state.order.forEach(function (id) {
+                        var meta = providers.find(function (provider) { return provider.id === id; });
+                        var row = document.createElement('div');
+                        row.draggable = true;
+                        row.dataset.provider = id;
+                        row.style.display = 'flex';
+                        row.style.alignItems = 'center';
+                        row.style.gap = '0.75em';
+                        row.style.padding = '0.7em 0.8em';
+                        row.style.margin = '0 0 0.45em';
+                        row.style.border = '1px solid rgba(127,127,127,0.45)';
+                        row.style.borderRadius = '4px';
+                        row.style.cursor = 'grab';
+
+                        var handle = document.createElement('span');
+                        handle.textContent = '⋮⋮';
+                        handle.setAttribute('aria-hidden', 'true');
+                        handle.style.opacity = '0.65';
+                        handle.style.letterSpacing = '-0.15em';
+                        row.appendChild(handle);
+
+                        var box = document.createElement('input');
+                        box.type = 'checkbox';
+                        box.checked = state.enabled.indexOf(id) >= 0;
+                        box.addEventListener('mousedown', function (event) { event.stopPropagation(); });
+                        box.addEventListener('click', function (event) { event.stopPropagation(); });
+                        row.appendChild(box);
+
+                        var name = document.createElement('span');
+                        name.textContent = meta.name;
+                        row.appendChild(name);
+
+                        row.addEventListener('dragstart', function (event) {
+                            dragging = row;
+                            event.dataTransfer.effectAllowed = 'move';
+                            event.dataTransfer.setData('text/plain', id);
+                        });
+                        row.addEventListener('dragend', function () { dragging = null; });
+                        row.addEventListener('dragover', function (event) {
+                            event.preventDefault();
+                            if (!dragging || dragging === row) {
+                                return;
+                            }
+                            var rect = row.getBoundingClientRect();
+                            var after = event.clientY > rect.top + (rect.height / 2);
+                            host.insertBefore(dragging, after ? row.nextSibling : row);
+                        });
+                        host.appendChild(row);
+                    });
                 }
 
                 function joinNames(names) {
@@ -253,6 +351,7 @@
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         byId('DiscogsToken').value = config.DiscogsToken || '';
                         byId('Workers').value = config.Workers || 1;
+                        renderProviders(config);
                         Dashboard.hideLoadingMsg();
                         startLookup();
                     }).catch(function () {

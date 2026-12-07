@@ -76,6 +76,16 @@ public sealed class ArtistPreviewRow
     public int? DiscogsArtistId { get; set; }
 
     /// <summary>
+    /// Gets or sets the provider that identified this row.
+    /// </summary>
+    public string Provider { get; set; } = "discogs";
+
+    /// <summary>
+    /// Gets or sets the provider's release id.
+    /// </summary>
+    public string? ProviderReleaseId { get; set; }
+
+    /// <summary>
     /// Gets or sets the Discogs release id when a release was chosen.
     /// </summary>
     public int? DiscogsReleaseId { get; set; }

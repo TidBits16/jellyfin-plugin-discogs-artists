@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.DiscogsArtists.Discogs;
 using Jellyfin.Plugin.DiscogsArtists.Library;
+using Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton<DiscogsClient>();
+        serviceCollection.AddSingleton<MusicBrainzClient>();
         serviceCollection.AddSingleton<ArtistLibraryService>();
     }
 }

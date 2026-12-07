@@ -279,6 +279,42 @@ public static partial class ArtistCredits
     }
 
     /// <summary>
+    /// Decides how well a release title and artist list match the library album.
+    /// </summary>
+    /// <param name="album">Album name.</param>
+    /// <param name="releaseTitle">Title from the provider.</param>
+    /// <param name="currentArtists">Artists currently stored.</param>
+    /// <param name="proposed">Artist names taken from the release.</param>
+    /// <returns>"high", "medium", or "none".</returns>
+    public static string MatchConfidence(string album, string? releaseTitle, IReadOnlyList<string> currentArtists, IReadOnlyList<string> proposed)
+    {
+        if (proposed.Count == 0 || !AlbumMatches(album, releaseTitle))
+        {
+            return "none";
+        }
+
+        var currentFold = Fold(string.Join(' ', currentArtists));
+        var hits = proposed.Count(name =>
+        {
+            var folded = Fold(name);
+            return folded.Length > 1 && currentFold.Contains(folded, StringComparison.Ordinal);
+        });
+
+        if (hits == proposed.Count)
+        {
+            return "high";
+        }
+
+        var joined = Fold(string.Join(' ', proposed));
+        if (joined.Length > 0 && (joined == currentFold || currentFold.Contains(joined, StringComparison.Ordinal) || joined.Contains(currentFold, StringComparison.Ordinal)))
+        {
+            return "high";
+        }
+
+        return hits > 0 ? "medium" : "none";
+    }
+
+    /// <summary>
     /// Reads a release year from a Discogs date.
     /// </summary>
     /// <param name="released">The released field.</param>

@@ -35,14 +35,23 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override Guid Id => Guid.Parse("20557b17-a8fd-4f30-bf65-94e06c219fa7");
 
     /// <summary>
+    /// Gets the folder that stores provider lookups between runs.
+    /// </summary>
+    /// <returns>The cache directory.</returns>
+    public string GetCacheDirectory()
+    {
+        var directory = Path.Combine(ApplicationPaths.DataPath, "jellyfin-genres");
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    /// <summary>
     /// Gets the file that stores Discogs lookups between runs.
     /// </summary>
     /// <returns>The cache file path.</returns>
     public string GetDiscogsCacheFile()
     {
-        var directory = Path.Combine(ApplicationPaths.DataPath, "jellyfin-genres");
-        Directory.CreateDirectory(directory);
-        return Path.Combine(directory, "discogs-cache.json");
+        return Path.Combine(GetCacheDirectory(), "discogs-cache.json");
     }
 
     /// <inheritdoc />
