@@ -31,6 +31,14 @@
                                 <span>Only tracks whose artist credit contains a separator</span>
                             </label>
                         </div>
+                        <details style="margin:1.2em 0;">
+                            <summary style="cursor:pointer;font-size:1.05rem;">Advanced</summary>
+                            <div class="inputContainer" style="margin-top:0.8em;">
+                                <label class="inputLabel inputLabelUnfocused" for="Workers">Workers</label>
+                                <input id="Workers" type="number" is="emby-input" min="1" max="4" value="1" />
+                                <div class="fieldDescription">How many album lookups run at once. A worker is that lookup. It waits on Discogs, so a separate thread setting would not go any faster. Discogs allows about one request a second, and extra workers wait in line.</div>
+                            </div>
+                        </details>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Save</span>
                         </button>
@@ -76,6 +84,7 @@
                         config.OnlyCombinedCredits = byId('OnlyCombinedCredits').checked;
                         config.Separators = byId('Separators').value.trim() || ';';
                         config.MaxAlbums = parseInt(byId('MaxAlbums').value, 10) || 40;
+                        config.Workers = parseInt(byId('Workers').value, 10) || 1;
                         var saved = ApiClient.updatePluginConfiguration(pluginId, config);
                         if (announce) {
                             saved = saved.then(Dashboard.processPluginConfigurationUpdateResult);
@@ -263,6 +272,7 @@
                         byId('OnlyCombinedCredits').checked = config.OnlyCombinedCredits !== false;
                         byId('Separators').value = config.Separators || ';';
                         byId('MaxAlbums').value = config.MaxAlbums || 40;
+                        byId('Workers').value = config.Workers || 1;
                         Dashboard.hideLoadingMsg();
                         refresh();
                     }).catch(function () {

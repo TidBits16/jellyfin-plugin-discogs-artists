@@ -265,47 +265,54 @@ public sealed class ArtistLibraryService
                     : "Looking up tracks…";
             }
 
-            foreach (var album in albums)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var currentArtists = CurrentArtists(album);
-                lock (_sync)
+            var workers = Math.Clamp(config.Workers, 1, 4);
+            await Parallel.ForEachAsync(
+                albums,
+                new ParallelOptions
                 {
-                    _current = "Looking up tracks on “" + album.Name + "”…";
-                }
+                    MaxDegreeOfParallelism = workers,
+                    CancellationToken = cancellationToken
+                },
+                async (album, token) =>
+                {
+                    var currentArtists = CurrentArtists(album);
+                    lock (_sync)
+                    {
+                        _current = "Looking up tracks on “" + album.Name + "”…";
+                    }
 
-                List<ArtistPreviewRow> rows;
-                try
-                {
-                    rows = await MatchTracksAsync(album, currentArtists, cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Discogs lookup failed for {Album}", album.Name);
-                    rows =
-                    [
-                        new ArtistPreviewRow
-                        {
-                            Kind = "track",
-                            Album = album.Name,
-                            Title = album.Name,
-                            CurrentArtists = currentArtists.ToList(),
-                            Confidence = "none",
-                            Note = ex.Message
-                        }
-                    ];
-                }
+                    List<ArtistPreviewRow> rows;
+                    try
+                    {
+                        rows = await MatchTracksAsync(album, currentArtists, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Discogs lookup failed for {Album}", album.Name);
+                        rows =
+                        [
+                            new ArtistPreviewRow
+                            {
+                                Kind = "track",
+                                Album = album.Name,
+                                Title = album.Name,
+                                CurrentArtists = currentArtists.ToList(),
+                                Confidence = "none",
+                                Note = ex.Message
+                            }
+                        ];
+                    }
 
-                lock (_sync)
-                {
-                    _results.AddRange(rows);
-                    _completed++;
-                }
-            }
+                    lock (_sync)
+                    {
+                        _results.AddRange(rows);
+                        _completed++;
+                    }
+                }).ConfigureAwait(false);
 
             lock (_sync)
             {
