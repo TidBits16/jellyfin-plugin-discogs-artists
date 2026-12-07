@@ -29,7 +29,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public static Plugin? Instance { get; private set; }
 
     /// <inheritdoc />
-    public override string Name => "Discogs Artists";
+    public override string Name => "Jellyfin Genres";
 
     /// <inheritdoc />
     public override Guid Id => Guid.Parse("20557b17-a8fd-4f30-bf65-94e06c219fa7");
@@ -45,7 +45,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             new PluginPageInfo
             {
                 Name = "DiscogsArtists",
-                DisplayName = "Discogs Artists",
+                DisplayName = "Jellyfin Genres",
                 EmbeddedResourcePath = string.Format(CultureInfo.InvariantCulture, "{0}.Configuration.configPage.html", GetType().Namespace)
             }
         ];
