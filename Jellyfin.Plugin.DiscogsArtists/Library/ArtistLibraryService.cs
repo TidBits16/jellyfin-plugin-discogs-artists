@@ -114,18 +114,18 @@ public sealed class ArtistLibraryService
             }
 
             selected = _results
-                .Where(row => row.Kind != "artist" && row.ItemId is Guid id && itemIds.Contains(id) && row.Changed && row.Confidence != "none")
+                .Where(row => row.Kind == "track" && row.ItemId is Guid id && itemIds.Contains(id) && row.Changed && row.Confidence != "none")
                 .ToList();
             if (selected.Count == 0)
             {
-                _current = "Nothing selected needs an artist update.";
+                _current = "Nothing selected to apply.";
                 _error = null;
                 return true;
             }
 
             Begin("apply", "music");
             _total = selected.Count;
-            _current = "Updating albums…";
+            _current = "Updating tracks…";
         }
 
         _ = Task.Run(() => RunApplyAsync(selected, _cancel!.Token));
@@ -261,8 +261,8 @@ public sealed class ArtistLibraryService
             {
                 _total = albums.Count;
                 _current = albums.Count == 0
-                    ? "No albums have a combined artist credit."
-                    : "Starting Discogs lookup…";
+                    ? "No tracks have a combined artist credit."
+                    : "Looking up tracks…";
             }
 
             foreach (var album in albums)
@@ -271,13 +271,13 @@ public sealed class ArtistLibraryService
                 var currentArtists = CurrentArtists(album);
                 lock (_sync)
                 {
-                    _current = "Looking up “" + album.Name + "” by " + string.Join(", ", currentArtists) + " on Discogs…";
+                    _current = "Looking up tracks on “" + album.Name + "”…";
                 }
 
-                ArtistPreviewRow row;
+                List<ArtistPreviewRow> rows;
                 try
                 {
-                    row = await MatchAsync(album.Name, currentArtists, album.Id, cancellationToken).ConfigureAwait(false);
+                    rows = await MatchTracksAsync(album, currentArtists, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -286,35 +286,41 @@ public sealed class ArtistLibraryService
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Discogs lookup failed for {Album}", album.Name);
-                    row = new ArtistPreviewRow
-                    {
-                        ItemId = album.Id,
-                        Album = album.Name,
-                        CurrentArtists = currentArtists.ToList(),
-                        Confidence = "none",
-                        Note = ex.Message
-                    };
+                    rows =
+                    [
+                        new ArtistPreviewRow
+                        {
+                            Kind = "track",
+                            Album = album.Name,
+                            Title = album.Name,
+                            CurrentArtists = currentArtists.ToList(),
+                            Confidence = "none",
+                            Note = ex.Message
+                        }
+                    ];
                 }
 
                 lock (_sync)
                 {
-                    _results.Add(row);
+                    _results.AddRange(rows);
                     _completed++;
                 }
             }
 
             lock (_sync)
             {
-                if (_results.Count == 0)
+                var changes = _results.Count(row => row.Changed && row.ItemId is not null);
+                if (_total == 0)
                 {
-                    _current = _total == 0
-                        ? "No albums have a combined artist credit."
-                        : "Finished. Nothing needed a change.";
+                    _current = "No tracks have a combined artist credit.";
+                }
+                else if (changes == 0)
+                {
+                    _current = "Finished. No track updates.";
                 }
                 else
                 {
-                    var changes = _results.Count(row => row.Changed);
-                    _current = "Finished. " + changes.ToString(CultureInfo.InvariantCulture) + " of " + _results.Count.ToString(CultureInfo.InvariantCulture) + " albums have a different artist credit.";
+                    _current = "Finished. " + changes.ToString(CultureInfo.InvariantCulture) + " track updates. Choose which ones to apply.";
                 }
             }
         }
@@ -360,9 +366,12 @@ public sealed class ArtistLibraryService
                 string? failure = null;
                 try
                 {
-                    applied = row.Kind == "artist"
-                        ? await ApplyArtistRowAsync(row, cancellationToken).ConfigureAwait(false)
-                        : await ApplyRowAsync(row, cancellationToken).ConfigureAwait(false);
+                    applied = row.Kind switch
+                    {
+                        "artist" => await ApplyArtistRowAsync(row, cancellationToken).ConfigureAwait(false),
+                        "track" => await ApplyTrackAsync(row, cancellationToken).ConfigureAwait(false),
+                        _ => await ApplyRowAsync(row, cancellationToken).ConfigureAwait(false)
+                    };
                 }
                 catch (OperationCanceledException)
                 {
@@ -395,9 +404,12 @@ public sealed class ArtistLibraryService
             lock (_sync)
             {
                 var artistPass = rows.Count > 0 && rows.All(row => row.Kind == "artist");
+                var trackPass = rows.Count > 0 && rows.All(row => row.Kind == "track");
                 _current = artistPass
                     ? "Updated " + updated.ToString(CultureInfo.InvariantCulture) + " artists."
-                    : "Updated artist credits on " + updated.ToString(CultureInfo.InvariantCulture) + " albums.";
+                    : trackPass
+                        ? "Updated " + updated.ToString(CultureInfo.InvariantCulture) + " tracks."
+                        : "Updated artist credits on " + updated.ToString(CultureInfo.InvariantCulture) + " albums.";
             }
         }
         catch (OperationCanceledException)
@@ -482,6 +494,191 @@ public sealed class ArtistLibraryService
         await TrySavePrimaryImageAsync(album, row.ImageUrl, cancellationToken).ConfigureAwait(false);
         _logger.LogInformation("Updated {Album} artists to {Artists}", album.Name, string.Join(", ", nextAlbumCredits));
         return true;
+    }
+
+    private async Task<bool> ApplyTrackAsync(ArtistPreviewRow row, CancellationToken cancellationToken)
+    {
+        if (row.ItemId is not Guid id)
+        {
+            return false;
+        }
+
+        if (_libraryManager.GetItemById(id) is not Audio track)
+        {
+            row.Note = "Track is no longer in the library.";
+            return false;
+        }
+
+        var separators = Configuration().Separators;
+        var parent = track.GetParent() as MusicAlbum;
+        DiscogsRelease? release = null;
+        if (row.Confidence is "high" or "medium" && row.DiscogsReleaseId is int releaseId)
+        {
+            release = await _discogs.GetReleaseAsync(releaseId, cancellationToken).ConfigureAwait(false);
+        }
+
+        var albumProposal = release is not null
+            ? ArtistCredits.Names(release.Artists)
+            : LocalNames(parent is null ? track.AlbumArtists : CurrentArtists(parent), separators);
+        var trackProposal = release is not null
+            ? TrackArtists(track, release, albumProposal)
+            : LocalNames(track.Artists.Count > 0 ? track.Artists : track.AlbumArtists, separators);
+        var nextAlbumArtists = ArtistCredits.ExpandCombined(track.AlbumArtists, albumProposal, separators);
+        var nextArtists = ArtistCredits.ExpandCombined(track.Artists, trackProposal, separators);
+        if (ArtistCredits.SameArtists(track.AlbumArtists, nextAlbumArtists)
+            && ArtistCredits.SameArtists(track.Artists, nextArtists))
+        {
+            row.Changed = false;
+            row.Note = "Already updated.";
+            return false;
+        }
+
+        track.AlbumArtists = nextAlbumArtists.ToArray();
+        track.Artists = nextArtists.ToArray();
+        StampRelease(track, release);
+        await SavePeopleAsync(track, track.AlbumArtists, track.Artists, cancellationToken).ConfigureAwait(false);
+        foreach (var name in nextAlbumArtists.Concat(nextArtists))
+        {
+            _libraryManager.GetArtist(name);
+        }
+
+        if (parent is not null)
+        {
+            await SyncAlbumAsync(parent, cancellationToken).ConfigureAwait(false);
+        }
+
+        _logger.LogInformation("Updated {Track} artists to {Artists}", track.Name, string.Join(", ", nextArtists));
+        return true;
+    }
+
+    private async Task SyncAlbumAsync(MusicAlbum album, CancellationToken cancellationToken)
+    {
+        var tracks = album.Tracks.ToList();
+        var albumArtists = tracks
+            .SelectMany(track => track.AlbumArtists)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var artists = tracks
+            .SelectMany(track => track.Artists)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (albumArtists.Length == 0 && artists.Length == 0)
+        {
+            return;
+        }
+
+        if (ArtistCredits.SameArtists(album.AlbumArtists, albumArtists)
+            && ArtistCredits.SameArtists(album.Artists, artists))
+        {
+            return;
+        }
+
+        if (albumArtists.Length > 0)
+        {
+            album.AlbumArtists = albumArtists;
+        }
+
+        if (artists.Length > 0)
+        {
+            album.Artists = artists;
+        }
+
+        await SavePeopleAsync(album, album.AlbumArtists, album.Artists, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<List<ArtistPreviewRow>> MatchTracksAsync(
+        MusicAlbum album,
+        IReadOnlyList<string> currentArtists,
+        CancellationToken cancellationToken)
+    {
+        var separators = Configuration().Separators;
+        var onlyCombined = Configuration().OnlyCombinedCredits;
+        var release = await _discogs.MatchReleaseAsync(album.Name, currentArtists, separators, cancellationToken).ConfigureAwait(false);
+        var albumProposal = release is null ? LocalNames(currentArtists, separators) : ArtistCredits.Names(release.Artists);
+        var confidence = release is null
+            ? "local"
+            : ArtistCredits.Confidence(album.Name, currentArtists, release, albumProposal);
+        if (release is not null && confidence == "none")
+        {
+            release = null;
+            albumProposal = LocalNames(currentArtists, separators);
+            confidence = "local";
+        }
+
+        if (release is not null && albumProposal.Count == 1 && ArtistCredits.IsCombined(albumProposal[0], separators))
+        {
+            return [];
+        }
+
+        var rows = new List<ArtistPreviewRow>();
+        foreach (var track in album.Tracks.OrderBy(song => song.IndexNumber ?? 0).ThenBy(song => song.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            if (onlyCombined && !TrackHasCombined(track, separators))
+            {
+                continue;
+            }
+
+            var trackProposal = release is not null
+                ? TrackArtists(track, release, albumProposal)
+                : LocalNames(track.Artists.Count > 0 ? track.Artists : track.AlbumArtists, separators);
+            var nextAlbumArtists = ArtistCredits.ExpandCombined(track.AlbumArtists, albumProposal, separators);
+            var nextArtists = ArtistCredits.ExpandCombined(track.Artists, trackProposal, separators);
+            var artistsChanged = !ArtistCredits.SameArtists(track.Artists, nextArtists);
+            var albumArtistsChanged = !ArtistCredits.SameArtists(track.AlbumArtists, nextAlbumArtists);
+            if (!artistsChanged && !albumArtistsChanged)
+            {
+                continue;
+            }
+
+            var showingArtists = artistsChanged || track.Artists.Count == 0;
+            var current = (showingArtists ? track.Artists : track.AlbumArtists)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .ToList();
+            var proposed = (showingArtists ? nextArtists : nextAlbumArtists)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .ToList();
+            if (proposed.Count == 0 || ArtistCredits.SameArtists(current, proposed))
+            {
+                continue;
+            }
+
+            var rowConfidence = release is null || confidence == "local" ? "local" : confidence;
+            rows.Add(new ArtistPreviewRow
+            {
+                Kind = "track",
+                ItemId = track.Id,
+                Title = track.Name,
+                Album = album.Name,
+                CurrentArtists = current,
+                ProposedArtists = proposed,
+                Year = release is null ? null : ArtistCredits.Year(release.Released),
+                DiscogsUrl = release is null ? null : "https://www.discogs.com/release/" + release.Id.ToString(CultureInfo.InvariantCulture),
+                DiscogsReleaseId = release?.Id,
+                Confidence = rowConfidence,
+                Changed = true,
+                Note = rowConfidence == "local"
+                    ? "Split on the separator. Discogs did not confirm this credit."
+                    : "Discogs credits " + string.Join(", ", proposed) + "."
+            });
+        }
+
+        return rows;
+    }
+
+    private static IReadOnlyList<string> LocalNames(IReadOnlyList<string> names, string separators)
+    {
+        return names
+            .SelectMany(name => ArtistCredits.Split(name, separators))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static bool TrackHasCombined(Audio track, string separators)
+    {
+        return track.AlbumArtists.Concat(track.Artists).Any(name => ArtistCredits.IsCombined(name, separators));
     }
 
     private async Task RunArtistPreviewAsync(CancellationToken cancellationToken)
@@ -965,7 +1162,7 @@ public sealed class ArtistLibraryService
         }
         else
         {
-            _current = target == "artists" ? "Reading artists…" : "Reading the music library…";
+            _current = target == "artists" ? "Reading artists…" : "Looking up tracks…";
         }
 
         if (mode == "preview")

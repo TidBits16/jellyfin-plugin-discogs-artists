@@ -35,7 +35,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override Guid Id => Guid.Parse("20557b17-a8fd-4f30-bf65-94e06c219fa7");
 
     /// <inheritdoc />
-    public override string Description => "Looks albums up on Discogs and splits a combined credit such as \"ivycomb; Stephanafro\" into separate artists.";
+    public override string Description => "Looks up tracks on Discogs and lists artist updates to apply.";
 
     /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()

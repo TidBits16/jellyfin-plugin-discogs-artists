@@ -4,9 +4,17 @@
         "name": "Jellyfin Genres",
         "owner": "TidBits16",
         "category": "Music",
-        "overview": "Looks albums and artists up on Discogs. Music splits a combined credit and can fill a missing cover. Artists can fill a missing photo and biography.",
-        "description": "Split combined Discogs artist credits and fill missing covers, photos, and biographies.",
+        "overview": "Look up tracks and apply the artist updates you check.",
+        "description": "Looks up tracks on Discogs and lists artist updates. Checked rows are applied.",
         "versions": [
+            {
+                "version": "1.0.3.0",
+                "changelog": "Look up tracks and review artist updates with checkboxes before applying them.",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/TidBits16/jellyfin-plugin-discogs-artists/releases/download/v1.0.3.0/jellyfin-genres_1.0.3.0.zip",
+                "checksum": "6f3e1e0574c183654cef7be23ddc5ae3",
+                "timestamp": "2026-12-07T20:02:29Z"
+            },
             {
                 "version": "1.0.2.0",
                 "changelog": "Built against Jellyfin 12.0 so it loads on 12.x servers.",
