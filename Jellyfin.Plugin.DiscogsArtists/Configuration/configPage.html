@@ -24,10 +24,10 @@
                                 <input id="Workers" type="number" is="emby-input" min="1" max="4" value="1" />
                                 <div class="fieldDescription">Advanced option. Spreads the task across multiple threads. Not recommended unless you have major performance concerns.</div>
                             </div>
-                            <button is="emby-button" type="button" id="clearCache" class="raised emby-button" style="background-color:#b00020;color:#fff;margin-top:0.4em;">
+                            <button is="emby-button" type="button" id="clearCache" class="raised block emby-button" style="background-color:#b00020;color:#fff;margin-top:0.4em;width:100%;">
                                 <span>Remove local cache</span>
                             </button>
-                            <div class="fieldDescription">Deletes saved Discogs lookups. The next scan asks Discogs again.</div>
+                            <div class="fieldDescription">Stores already completed albums so each sequential run only updates new tracks. Removing will re-fetch track info for all tracks (takes a long time to complete!).</div>
                         </details>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span>Save</span>

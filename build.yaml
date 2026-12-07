@@ -1,7 +1,7 @@
 ---
 name: "Jellyfin Genres"
 guid: "20557b17-a8fd-4f30-bf65-94e06c219fa7"
-version: "1.0.9.0"
+version: "1.0.10.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 overview: "Look up tracks and apply the artist updates you check."
@@ -12,4 +12,4 @@ owner: "nmears"
 artifacts:
   - "Jellyfin.Plugin.DiscogsArtists.dll"
 changelog: >
-  Look up every track on Discogs and update the artist data that differs.
+  Explain the local cache and make Remove local cache a full-width button.
