@@ -17,10 +17,25 @@
                         <h2 class="sectionTitle">Providers</h2>
                         <p class="fieldDescription">Check the sources to use and drag them into the order they should be tried. Discogs starts on. Uncheck any track update you want to skip. Nothing is deleted.</p>
                         <div id="providerList"></div>
-                        <div class="inputContainer">
-                            <label class="inputLabel inputLabelUnfocused" for="DiscogsToken">Personal access token</label>
-                            <input id="DiscogsToken" type="text" is="emby-input" autocomplete="off" />
-                            <div class="fieldDescription">Create one at discogs.com/settings/developers.</div>
+                        <div id="providerSettings">
+                            <div data-provider-settings="discogs" style="display:none;">
+                                <hr style="margin:1.2em 0;border:0;border-top:1px solid rgba(127,127,127,0.45);" />
+                                <h3 class="sectionTitle">Discogs</h3>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="DiscogsToken">Personal access token</label>
+                                    <input id="DiscogsToken" type="text" is="emby-input" autocomplete="off" />
+                                    <div class="fieldDescription">Create one at discogs.com/settings/developers.</div>
+                                </div>
+                            </div>
+                            <div data-provider-settings="lastfm" style="display:none;">
+                                <hr style="margin:1.2em 0;border:0;border-top:1px solid rgba(127,127,127,0.45);" />
+                                <h3 class="sectionTitle">Last.fm</h3>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="LastFmApiKey">API key</label>
+                                    <input id="LastFmApiKey" type="text" is="emby-input" autocomplete="off" />
+                                    <div class="fieldDescription">Create one at last.fm/api/account/create.</div>
+                                </div>
+                            </div>
                         </div>
                         <details style="margin:1.2em 0;">
                             <summary style="cursor:pointer;font-size:1.05rem;">Advanced</summary>
@@ -55,7 +70,8 @@
                 var applyWhenFinished = false;
                 var providers = [
                     { id: 'discogs', name: 'Discogs' },
-                    { id: 'musicbrainz', name: 'MusicBrainz' }
+                    { id: 'musicbrainz', name: 'MusicBrainz' },
+                    { id: 'lastfm', name: 'Last.fm' }
                 ];
                 var dragging = null;
 
@@ -66,6 +82,7 @@
                 function saveConfig(announce) {
                     return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.DiscogsToken = byId('DiscogsToken').value.trim();
+                        config.LastFmApiKey = byId('LastFmApiKey').value.trim();
                         config.Workers = parseInt(byId('Workers').value, 10) || 1;
                         var chosenProviders = collectProviders();
                         config.ProviderOrder = chosenProviders.order;
@@ -94,7 +111,7 @@
                 }
 
                 function providerState(config) {
-                    var order = String(config.ProviderOrder || 'discogs,musicbrainz').split(',').map(function (id) {
+                    var order = String(config.ProviderOrder || 'discogs,musicbrainz,lastfm').split(',').map(function (id) {
                         return id.trim().toLowerCase();
                     }).filter(Boolean);
                     var enabled = String(config.EnabledProviders || 'discogs').split(',').map(function (id) {
@@ -121,7 +138,7 @@
                         }
                     });
                     if (!order.length) {
-                        order = ['discogs', 'musicbrainz'];
+                        order = ['discogs', 'musicbrainz', 'lastfm'];
                         enabled = ['discogs'];
                     }
                     return { order: order.join(','), enabled: enabled.join(',') };
@@ -157,6 +174,7 @@
                         box.checked = state.enabled.indexOf(id) >= 0;
                         box.addEventListener('mousedown', function (event) { event.stopPropagation(); });
                         box.addEventListener('click', function (event) { event.stopPropagation(); });
+                        box.addEventListener('change', syncProviderSections);
                         row.appendChild(box);
 
                         var name = document.createElement('span');
@@ -177,8 +195,22 @@
                             var rect = row.getBoundingClientRect();
                             var after = event.clientY > rect.top + (rect.height / 2);
                             host.insertBefore(dragging, after ? row.nextSibling : row);
+                            syncProviderSections();
                         });
                         host.appendChild(row);
+                    });
+                    syncProviderSections();
+                }
+
+                function syncProviderSections() {
+                    var host = byId('providerSettings');
+                    page.querySelectorAll('#providerList [data-provider]').forEach(function (row) {
+                        var section = page.querySelector('[data-provider-settings="' + row.dataset.provider + '"]');
+                        if (!section) {
+                            return;
+                        }
+                        host.appendChild(section);
+                        section.style.display = row.querySelector('input').checked ? '' : 'none';
                     });
                 }
 
@@ -350,6 +382,7 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         byId('DiscogsToken').value = config.DiscogsToken || '';
+                        byId('LastFmApiKey').value = config.LastFmApiKey || '';
                         byId('Workers').value = config.Workers || 1;
                         renderProviders(config);
                         Dashboard.hideLoadingMsg();

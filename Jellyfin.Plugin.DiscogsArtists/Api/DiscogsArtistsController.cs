@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.DiscogsArtists.Discogs;
+using Jellyfin.Plugin.DiscogsArtists.LastFm;
 using Jellyfin.Plugin.DiscogsArtists.Library;
 using Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 using MediaBrowser.Common.Api;
@@ -19,6 +20,7 @@ public class DiscogsArtistsController : ControllerBase
     private readonly ArtistLibraryService _library;
     private readonly DiscogsClient _discogs;
     private readonly MusicBrainzClient _musicBrainz;
+    private readonly LastFmClient _lastFm;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscogsArtistsController"/> class.
@@ -26,11 +28,13 @@ public class DiscogsArtistsController : ControllerBase
     /// <param name="library">Library preview service.</param>
     /// <param name="discogs">Discogs client, including the on-disk lookup cache.</param>
     /// <param name="musicBrainz">MusicBrainz client.</param>
-    public DiscogsArtistsController(ArtistLibraryService library, DiscogsClient discogs, MusicBrainzClient musicBrainz)
+    /// <param name="lastFm">Last.fm client.</param>
+    public DiscogsArtistsController(ArtistLibraryService library, DiscogsClient discogs, MusicBrainzClient musicBrainz, LastFmClient lastFm)
     {
         _library = library;
         _discogs = discogs;
         _musicBrainz = musicBrainz;
+        _lastFm = lastFm;
     }
 
     /// <summary>
@@ -138,6 +142,7 @@ public class DiscogsArtistsController : ControllerBase
     {
         _discogs.ClearCache();
         _musicBrainz.ClearCache();
+        _lastFm.ClearCache();
         return Ok(new { cleared = true });
     }
 

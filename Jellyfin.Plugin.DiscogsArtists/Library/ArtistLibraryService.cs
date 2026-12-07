@@ -2,6 +2,7 @@ using System.Globalization;
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.DiscogsArtists.Configuration;
 using Jellyfin.Plugin.DiscogsArtists.Discogs;
+using Jellyfin.Plugin.DiscogsArtists.LastFm;
 using Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
@@ -21,6 +22,7 @@ public sealed class ArtistLibraryService
     private readonly IProviderManager _providerManager;
     private readonly DiscogsClient _discogs;
     private readonly MusicBrainzClient _musicBrainz;
+    private readonly LastFmClient _lastFm;
     private readonly ILogger<ArtistLibraryService> _logger;
     private readonly object _sync = new();
     private readonly List<ArtistPreviewRow> _results = [];
@@ -40,13 +42,15 @@ public sealed class ArtistLibraryService
     /// <param name="providerManager">Provider manager, used to store downloaded images.</param>
     /// <param name="discogs">Discogs client.</param>
     /// <param name="musicBrainz">MusicBrainz client.</param>
+    /// <param name="lastFm">Last.fm client.</param>
     /// <param name="logger">Logger.</param>
-    public ArtistLibraryService(ILibraryManager libraryManager, IProviderManager providerManager, DiscogsClient discogs, MusicBrainzClient musicBrainz, ILogger<ArtistLibraryService> logger)
+    public ArtistLibraryService(ILibraryManager libraryManager, IProviderManager providerManager, DiscogsClient discogs, MusicBrainzClient musicBrainz, LastFmClient lastFm, ILogger<ArtistLibraryService> logger)
     {
         _libraryManager = libraryManager;
         _providerManager = providerManager;
         _discogs = discogs;
         _musicBrainz = musicBrainz;
+        _lastFm = lastFm;
         _logger = logger;
     }
 
@@ -702,6 +706,11 @@ public sealed class ArtistLibraryService
             return await _musicBrainz.MatchAsync(album, currentArtists, cancellationToken).ConfigureAwait(false);
         }
 
+        if (provider == "lastfm")
+        {
+            return await _lastFm.MatchAsync(album, currentArtists, cancellationToken).ConfigureAwait(false);
+        }
+
         return null;
     }
 
@@ -710,6 +719,11 @@ public sealed class ArtistLibraryService
         if (row.Provider == "musicbrainz" && !string.IsNullOrWhiteSpace(row.ProviderReleaseId))
         {
             return await _musicBrainz.GetByIdAsync(row.ProviderReleaseId, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (row.Provider == "lastfm")
+        {
+            return await _lastFm.MatchAsync(row.Album, row.CurrentArtists, cancellationToken).ConfigureAwait(false);
         }
 
         var releaseId = row.DiscogsReleaseId

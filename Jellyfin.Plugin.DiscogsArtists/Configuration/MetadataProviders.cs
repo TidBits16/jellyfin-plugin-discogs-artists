@@ -11,7 +11,8 @@ public static class MetadataProviders
     public static readonly (string Id, string Name, bool Enabled)[] Defaults =
     [
         ("discogs", "Discogs", true),
-        ("musicbrainz", "MusicBrainz", false)
+        ("musicbrainz", "MusicBrainz", false),
+        ("lastfm", "Last.fm", false)
     ];
 
     /// <summary>

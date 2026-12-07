@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.DiscogsArtists.Discogs;
+using Jellyfin.Plugin.DiscogsArtists.LastFm;
 using Jellyfin.Plugin.DiscogsArtists.Library;
 using Jellyfin.Plugin.DiscogsArtists.MusicBrainz;
 using MediaBrowser.Controller;
@@ -17,6 +18,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<DiscogsClient>();
         serviceCollection.AddSingleton<MusicBrainzClient>();
+        serviceCollection.AddSingleton<LastFmClient>();
         serviceCollection.AddSingleton<ArtistLibraryService>();
     }
 }
