@@ -8,17 +8,41 @@
     <div id="DiscogsArtistsConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
         <div data-role="content">
             <div class="content-primary">
-                <p id="discogsStatus" aria-live="polite" style="margin:0;"></p>
-                <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0 0 1.2em;">
-                    <div id="discogsProgressBar" style="height:100%;width:0;background:#00a4dc;"></div>
-                </div>
                 <form id="DiscogsArtistsConfigForm">
                     <div class="verticalSection">
                         <h2 class="sectionTitle">Providers</h2>
                         <p class="fieldDescription">Check the sources to use and drag them into the order they should be tried. Discogs starts on. Uncheck any track update you want to skip. Nothing is deleted.</p>
-                        <div id="providerList" class="paperList"></div>
+                        <div id="providerList" class="paperList" style="margin-bottom:0.5em;">
+                            <div class="listItem" data-provider="discogs" draggable="true">
+                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true" style="cursor:grab;">drag_indicator</span>
+                                <div class="checkboxContainer" style="flex-grow:1;margin:0;">
+                                    <label>
+                                        <input type="checkbox" is="emby-checkbox" class="providerEnable" checked />
+                                        <span>Discogs</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="listItem" data-provider="musicbrainz" draggable="true">
+                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true" style="cursor:grab;">drag_indicator</span>
+                                <div class="checkboxContainer" style="flex-grow:1;margin:0;">
+                                    <label>
+                                        <input type="checkbox" is="emby-checkbox" class="providerEnable" />
+                                        <span>MusicBrainz</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="listItem" data-provider="lastfm" draggable="true">
+                                <span class="material-icons listItemIcon dragHandle" aria-hidden="true" style="cursor:grab;">drag_indicator</span>
+                                <div class="checkboxContainer" style="flex-grow:1;margin:0;">
+                                    <label>
+                                        <input type="checkbox" is="emby-checkbox" class="providerEnable" />
+                                        <span>Last.fm</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
                         <div id="providerSettings">
-                            <div data-provider-settings="discogs" style="display:none;">
+                            <div data-provider-settings="discogs">
                                 <hr style="margin:1.2em 0;border:0;border-top:1px solid rgba(127,127,127,0.45);" />
                                 <h3 class="sectionTitle">Discogs</h3>
                                 <div class="inputContainer">
@@ -57,6 +81,10 @@
                                 <span>Save</span>
                             </button>
                         </div>
+                        <p id="discogsStatus" aria-live="polite" style="margin:0.9em 0 0;"></p>
+                        <div style="height:8px;background:rgba(127,127,127,0.25);border-radius:4px;overflow:hidden;margin:0.55em 0 0;">
+                            <div id="discogsProgressBar" style="height:100%;width:0;background:#00a4dc;"></div>
+                        </div>
                     </div>
                 </form>
 
@@ -79,6 +107,7 @@
                     { id: 'lastfm', name: 'Last.fm' }
                 ];
                 var dragging = null;
+                var dragBound = false;
 
                 function byId(id) {
                     return page.querySelector('#' + id);
@@ -149,64 +178,52 @@
                     return { order: order.join(','), enabled: enabled.join(',') };
                 }
 
+                function bindProviderDrag(host) {
+                    if (dragBound) {
+                        return;
+                    }
+                    dragBound = true;
+                    host.addEventListener('dragstart', function (event) {
+                        var row = event.target.closest('[data-provider]');
+                        if (!row) {
+                            return;
+                        }
+                        dragging = row;
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', row.dataset.provider);
+                    });
+                    host.addEventListener('dragend', function () {
+                        dragging = null;
+                    });
+                    host.addEventListener('dragover', function (event) {
+                        var row = event.target.closest('[data-provider]');
+                        if (!dragging || !row || dragging === row) {
+                            return;
+                        }
+                        event.preventDefault();
+                        var rect = row.getBoundingClientRect();
+                        var after = event.clientY > rect.top + (rect.height / 2);
+                        host.insertBefore(dragging, after ? row.nextSibling : row);
+                        syncProviderSections();
+                    });
+                    host.addEventListener('change', syncProviderSections);
+                }
+
                 function renderProviders(config) {
                     var state = providerState(config || {});
                     var host = byId('providerList');
-                    host.textContent = '';
                     state.order.forEach(function (id) {
-                        var meta = providers.find(function (provider) { return provider.id === id; });
-                        var row = document.createElement('div');
-                        row.className = 'listItem';
-                        row.draggable = true;
-                        row.dataset.provider = id;
-
-                        var handle = document.createElement('span');
-                        handle.className = 'material-icons listItemIcon dragHandle';
-                        handle.textContent = 'drag_indicator';
-                        handle.setAttribute('aria-hidden', 'true');
-                        handle.style.cursor = 'grab';
-                        row.appendChild(handle);
-
-                        var body = document.createElement('div');
-                        body.className = 'listItemBody';
-                        var name = document.createElement('h3');
-                        name.className = 'listItemBodyText';
-                        name.textContent = meta.name;
-                        body.appendChild(name);
-                        row.appendChild(body);
-
-                        var label = document.createElement('label');
-                        label.className = 'emby-checkbox-label';
-                        var box = document.createElement('input', { is: 'emby-checkbox' });
-                        box.type = 'checkbox';
-                        box.checked = state.enabled.indexOf(id) >= 0;
-                        box.addEventListener('mousedown', function (event) { event.stopPropagation(); });
-                        box.addEventListener('click', function (event) { event.stopPropagation(); });
-                        box.addEventListener('change', syncProviderSections);
-                        var boxLabel = document.createElement('span');
-                        boxLabel.className = 'checkboxLabel';
-                        label.appendChild(box);
-                        label.appendChild(boxLabel);
-                        row.appendChild(label);
-
-                        row.addEventListener('dragstart', function (event) {
-                            dragging = row;
-                            event.dataTransfer.effectAllowed = 'move';
-                            event.dataTransfer.setData('text/plain', id);
-                        });
-                        row.addEventListener('dragend', function () { dragging = null; });
-                        row.addEventListener('dragover', function (event) {
-                            event.preventDefault();
-                            if (!dragging || dragging === row) {
-                                return;
-                            }
-                            var rect = row.getBoundingClientRect();
-                            var after = event.clientY > rect.top + (rect.height / 2);
-                            host.insertBefore(dragging, after ? row.nextSibling : row);
-                            syncProviderSections();
-                        });
+                        var row = host.querySelector('[data-provider="' + id + '"]');
+                        if (!row) {
+                            return;
+                        }
                         host.appendChild(row);
+                        var box = row.querySelector('input');
+                        if (box) {
+                            box.checked = state.enabled.indexOf(id) >= 0;
+                        }
                     });
+                    bindProviderDrag(host);
                     syncProviderSections();
                 }
 
