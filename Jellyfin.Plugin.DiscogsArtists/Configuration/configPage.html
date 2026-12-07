@@ -11,17 +11,11 @@
                 <form id="DiscogsArtistsConfigForm">
                     <div class="verticalSection">
                         <h2 class="sectionTitle">Discogs</h2>
-                        <p class="fieldDescription">Looks up tracks whose artist credit is still combined, such as <b>ivycomb; Stephanafro</b>, and lists the updates. Check the ones to keep, then apply. Nothing is deleted.</p>
+                        <p class="fieldDescription">Looks up tracks on Discogs and updates their artist data. Uncheck any row you want to skip. Nothing is deleted.</p>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="DiscogsToken">Personal access token</label>
                             <input id="DiscogsToken" type="password" is="emby-input" autocomplete="off" />
                             <div class="fieldDescription">Create one at discogs.com/settings/developers.</div>
-                        </div>
-                        <div class="checkboxContainer checkboxContainer-withDescription">
-                            <label class="emby-checkbox-label">
-                                <input id="OnlyCombinedCredits" type="checkbox" is="emby-checkbox" checked />
-                                <span>Only tracks that still store more than one artist in one name</span>
-                            </label>
                         </div>
                         <details style="margin:1.2em 0;">
                             <summary style="cursor:pointer;font-size:1.05rem;">Advanced</summary>
@@ -66,7 +60,6 @@
                 function saveConfig(announce) {
                     return ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         config.DiscogsToken = byId('DiscogsToken').value.trim();
-                        config.OnlyCombinedCredits = byId('OnlyCombinedCredits').checked;
                         config.Workers = parseInt(byId('Workers').value, 10) || 1;
                         var saved = ApiClient.updatePluginConfiguration(pluginId, config);
                         if (announce) {
@@ -189,12 +182,6 @@
                         var change = document.createElement('div');
                         change.textContent = joinNames(row.currentArtists) + '  →  ' + joinNames(row.proposedArtists);
                         body.appendChild(change);
-                        if (row.confidence === 'local') {
-                            var note = document.createElement('div');
-                            note.className = 'fieldDescription';
-                            note.textContent = 'Separator split only. Discogs did not confirm this one.';
-                            body.appendChild(note);
-                        }
                         item.appendChild(body);
                         list.appendChild(item);
                     });
@@ -265,7 +252,6 @@
                     Dashboard.showLoadingMsg();
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                         byId('DiscogsToken').value = config.DiscogsToken || '';
-                        byId('OnlyCombinedCredits').checked = config.OnlyCombinedCredits !== false;
                         byId('Workers').value = config.Workers || 1;
                         Dashboard.hideLoadingMsg();
                         startLookup();

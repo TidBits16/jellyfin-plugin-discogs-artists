@@ -13,11 +13,6 @@ public class PluginConfiguration : BasePluginConfiguration
     public string DiscogsToken { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets a value indicating whether preview only considers credits that contain a separator.
-    /// </summary>
-    public bool OnlyCombinedCredits { get; set; } = true;
-
-    /// <summary>
     /// Gets or sets how many album lookups run at once. Each worker waits on Discogs, so this is also the thread count.
     /// </summary>
     public int Workers { get; set; } = 1;

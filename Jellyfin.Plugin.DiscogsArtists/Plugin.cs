@@ -8,7 +8,7 @@ using MediaBrowser.Model.Serialization;
 namespace Jellyfin.Plugin.DiscogsArtists;
 
 /// <summary>
-/// Splits combined artist credits using Discogs album data.
+/// Looks up tracks on Discogs and updates their artist data.
 /// </summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
@@ -46,7 +46,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     }
 
     /// <inheritdoc />
-    public override string Description => "Looks up tracks on Discogs and lists artist updates to apply.";
+    public override string Description => "Looks up tracks on Discogs and updates their artist data.";
 
     /// <inheritdoc />
     public IEnumerable<PluginPageInfo> GetPages()

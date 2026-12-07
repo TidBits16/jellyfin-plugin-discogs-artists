@@ -256,12 +256,12 @@ public sealed class ArtistLibraryService
         try
         {
             var config = Configuration();
-            var albums = AlbumsToPreview(config).ToList();
+            var albums = AlbumsToPreview().ToList();
             lock (_sync)
             {
                 _total = albums.Count;
                 _current = albums.Count == 0
-                    ? "No tracks have a combined artist credit."
+                    ? "No tracks to look up."
                     : "Looking up tracks…";
             }
 
@@ -319,7 +319,7 @@ public sealed class ArtistLibraryService
                 var changes = _results.Count(row => row.Changed && row.ItemId is not null);
                 if (_total == 0)
                 {
-                    _current = "No tracks have a combined artist credit.";
+                    _current = "No tracks to look up.";
                 }
                 else if (changes == 0)
                 {
@@ -516,22 +516,26 @@ public sealed class ArtistLibraryService
             return false;
         }
 
-        var separators = ArtistCredits.CombinedSeparators;
         var parent = track.GetParent() as MusicAlbum;
-        DiscogsRelease? release = null;
-        if (row.Confidence is "high" or "medium" && row.DiscogsReleaseId is int releaseId)
+        if (row.DiscogsReleaseId is not int releaseId)
         {
-            release = await _discogs.GetReleaseAsync(releaseId, cancellationToken).ConfigureAwait(false);
+            return false;
         }
 
-        var albumProposal = release is not null
-            ? ArtistCredits.Names(release.Artists)
-            : LocalNames(parent is null ? track.AlbumArtists : CurrentArtists(parent), separators);
-        var trackProposal = release is not null
-            ? TrackArtists(track, release, albumProposal)
-            : LocalNames(track.Artists.Count > 0 ? track.Artists : track.AlbumArtists, separators);
-        var nextAlbumArtists = ArtistCredits.ExpandCombined(track.AlbumArtists, albumProposal, separators);
-        var nextArtists = ArtistCredits.ExpandCombined(track.Artists, trackProposal, separators);
+        var release = await _discogs.GetReleaseAsync(releaseId, cancellationToken).ConfigureAwait(false);
+        if (release is null)
+        {
+            row.Note = "Discogs release is no longer available.";
+            return false;
+        }
+
+        var nextAlbumArtists = ArtistCredits.Names(release.Artists);
+        var nextArtists = TrackArtists(track, release, nextAlbumArtists);
+        if (nextAlbumArtists.Count == 0 || nextArtists.Count == 0)
+        {
+            return false;
+        }
+
         if (ArtistCredits.SameArtists(track.AlbumArtists, nextAlbumArtists)
             && ArtistCredits.SameArtists(track.Artists, nextArtists))
         {
@@ -600,21 +604,15 @@ public sealed class ArtistLibraryService
         IReadOnlyList<string> currentArtists,
         CancellationToken cancellationToken)
     {
-        var separators = ArtistCredits.CombinedSeparators;
-        var onlyCombined = Configuration().OnlyCombinedCredits;
-        var release = await _discogs.MatchReleaseAsync(album.Name, currentArtists, separators, cancellationToken).ConfigureAwait(false);
-        var albumProposal = release is null ? LocalNames(currentArtists, separators) : ArtistCredits.Names(release.Artists);
-        var confidence = release is null
-            ? "local"
-            : ArtistCredits.Confidence(album.Name, currentArtists, release, albumProposal);
-        if (release is not null && confidence == "none")
+        var release = await _discogs.MatchReleaseAsync(album.Name, currentArtists, ArtistCredits.CombinedSeparators, cancellationToken).ConfigureAwait(false);
+        if (release is null)
         {
-            release = null;
-            albumProposal = LocalNames(currentArtists, separators);
-            confidence = "local";
+            return [];
         }
 
-        if (release is not null && albumProposal.Count == 1 && ArtistCredits.IsCombined(albumProposal[0], separators))
+        var albumArtists = ArtistCredits.Names(release.Artists);
+        var confidence = ArtistCredits.Confidence(album.Name, currentArtists, release, albumArtists);
+        if (albumArtists.Count == 0 || confidence is not ("high" or "medium"))
         {
             return [];
         }
@@ -622,28 +620,19 @@ public sealed class ArtistLibraryService
         var rows = new List<ArtistPreviewRow>();
         foreach (var track in album.Tracks.OrderBy(song => song.IndexNumber ?? 0).ThenBy(song => song.Name, StringComparer.OrdinalIgnoreCase))
         {
-            if (onlyCombined && !TrackHasCombined(track, separators))
+            var trackArtists = TrackArtists(track, release, albumArtists);
+            if (trackArtists.Count == 0
+                || (ArtistCredits.SameArtists(track.Artists, trackArtists)
+                    && ArtistCredits.SameArtists(track.AlbumArtists, albumArtists)))
             {
                 continue;
             }
 
-            var trackProposal = release is not null
-                ? TrackArtists(track, release, albumProposal)
-                : LocalNames(track.Artists.Count > 0 ? track.Artists : track.AlbumArtists, separators);
-            var nextAlbumArtists = ArtistCredits.ExpandCombined(track.AlbumArtists, albumProposal, separators);
-            var nextArtists = ArtistCredits.ExpandCombined(track.Artists, trackProposal, separators);
-            var artistsChanged = !ArtistCredits.SameArtists(track.Artists, nextArtists);
-            var albumArtistsChanged = !ArtistCredits.SameArtists(track.AlbumArtists, nextAlbumArtists);
-            if (!artistsChanged && !albumArtistsChanged)
-            {
-                continue;
-            }
-
-            var showingArtists = artistsChanged || track.Artists.Count == 0;
+            var showingArtists = !ArtistCredits.SameArtists(track.Artists, trackArtists) || track.Artists.Count == 0;
             var current = (showingArtists ? track.Artists : track.AlbumArtists)
                 .Where(name => !string.IsNullOrWhiteSpace(name))
                 .ToList();
-            var proposed = (showingArtists ? nextArtists : nextAlbumArtists)
+            var proposed = (showingArtists ? trackArtists : albumArtists)
                 .Where(name => !string.IsNullOrWhiteSpace(name))
                 .ToList();
             if (proposed.Count == 0 || ArtistCredits.SameArtists(current, proposed))
@@ -651,7 +640,6 @@ public sealed class ArtistLibraryService
                 continue;
             }
 
-            var rowConfidence = release is null || confidence == "local" ? "local" : confidence;
             rows.Add(new ArtistPreviewRow
             {
                 Kind = "track",
@@ -660,32 +648,16 @@ public sealed class ArtistLibraryService
                 Album = album.Name,
                 CurrentArtists = current,
                 ProposedArtists = proposed,
-                Year = release is null ? null : ArtistCredits.Year(release.Released),
-                DiscogsUrl = release is null ? null : "https://www.discogs.com/release/" + release.Id.ToString(CultureInfo.InvariantCulture),
-                DiscogsReleaseId = release?.Id,
-                Confidence = rowConfidence,
+                Year = ArtistCredits.Year(release.Released),
+                DiscogsUrl = "https://www.discogs.com/release/" + release.Id.ToString(CultureInfo.InvariantCulture),
+                DiscogsReleaseId = release.Id,
+                Confidence = confidence,
                 Changed = true,
-                Note = rowConfidence == "local"
-                    ? "Split on the separator. Discogs did not confirm this credit."
-                    : "Discogs credits " + string.Join(", ", proposed) + "."
+                Note = "Discogs credits " + string.Join(", ", proposed) + "."
             });
         }
 
         return rows;
-    }
-
-    private static IReadOnlyList<string> LocalNames(IReadOnlyList<string> names, string separators)
-    {
-        return names
-            .SelectMany(name => ArtistCredits.Split(name, separators))
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    private static bool TrackHasCombined(Audio track, string separators)
-    {
-        return track.AlbumArtists.Concat(track.Artists).Any(name => ArtistCredits.IsCombined(name, separators));
     }
 
     private async Task RunArtistPreviewAsync(CancellationToken cancellationToken)
@@ -973,23 +945,15 @@ public sealed class ArtistLibraryService
         return row;
     }
 
-    private IEnumerable<MusicAlbum> AlbumsToPreview(PluginConfiguration config)
+    private IEnumerable<MusicAlbum> AlbumsToPreview()
     {
-        var albums = _libraryManager.GetItemList(new InternalItemsQuery
+        return _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.MusicAlbum],
             Recursive = true
-        }).OfType<MusicAlbum>().OrderBy(album => album.Name, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var album in albums)
-        {
-            if (config.OnlyCombinedCredits && !HasCombinedCredit(album, ArtistCredits.CombinedSeparators))
-            {
-                continue;
-            }
-
-            yield return album;
-        }
+        }).OfType<MusicAlbum>()
+            .Where(album => !string.IsNullOrWhiteSpace(album.Name))
+            .OrderBy(album => album.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     private IEnumerable<MusicArtist> ArtistsToPreview()
@@ -1003,17 +967,6 @@ public sealed class ArtistLibraryService
             .OrderBy(artist => artist.HasImage(ImageType.Primary))
             .ThenBy(artist => !string.IsNullOrWhiteSpace(artist.Overview))
             .ThenBy(artist => artist.Name, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static bool HasCombinedCredit(MusicAlbum album, string separators)
-    {
-        if (album.AlbumArtists.Concat(album.Artists).Any(name => ArtistCredits.IsCombined(name, separators)))
-        {
-            return true;
-        }
-
-        return album.Tracks.Any(track =>
-            track.AlbumArtists.Concat(track.Artists).Any(name => ArtistCredits.IsCombined(name, separators)));
     }
 
     private static List<string> CurrentArtists(MusicAlbum album)
