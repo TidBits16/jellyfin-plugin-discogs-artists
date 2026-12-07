@@ -36,7 +36,7 @@
                             <div class="inputContainer" style="margin-top:0.8em;">
                                 <label class="inputLabel inputLabelUnfocused" for="Workers">Workers</label>
                                 <input id="Workers" type="number" is="emby-input" min="1" max="4" value="1" />
-                                <div class="fieldDescription">How many album lookups run at once. A worker is that lookup. It waits on Discogs, so a separate thread setting would not go any faster. Discogs allows about one request a second, and extra workers wait in line.</div>
+                                <div class="fieldDescription">Advanced option. Spreads the task across multiple threads. Not recommended unless you have major performance concerns.</div>
                             </div>
                         </details>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">

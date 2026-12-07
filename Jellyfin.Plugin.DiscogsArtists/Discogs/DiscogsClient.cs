@@ -11,7 +11,7 @@ namespace Jellyfin.Plugin.DiscogsArtists.Discogs;
 /// </summary>
 public sealed class DiscogsClient
 {
-    private const string UserAgent = "JellyfinGenres/1.0.4.0 (+https://jellyfin.org)";
+    private const string UserAgent = "JellyfinGenres/1.0.5.0 (+https://jellyfin.org)";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
